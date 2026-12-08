@@ -1,9 +1,99 @@
-# Salver — AI agent for your Android phone
+# Salver
 
-**Salver** (named for the tray a butler presents things on) is a powerful AI agent that operates an Android phone like a human — for the phone's owner. You say the task; Salver carries it out and brings back the result.
+**Your phone, at your service.**
 
-One repo containing every app and shared package. Layout: see docs/MONOREPO.md.
-- Mobile version: apps/android/ (Kotlin shell over the Rust core)
-- Shared brain: packages/core/  |  Android native bridge: packages/android-bridge/  |  Desktop/ADB: apps/cli/
-Run the demo: `cargo run -p agent-cli`  |  Test everything: `cargo test` (root)
-Status: Phase 1 - core loop, safety gate, bridge protocol and tests green.
+Salver is an AI agent that operates your Android phone the way you do — by looking at the screen, tapping, swiping, typing, opening apps, changing settings, sending messages and finishing multi-step tasks — while you stay in control of anything that matters.
+
+> Named for the *salver*: the tray a butler presents things on. You ask; Salver does the work and brings back the result.
+
+---
+
+## What it does
+
+Give Salver a goal in plain language — *"open Settings and turn on Wi-Fi"*, *"reply to that message"*, *"book the usual ride"* — and it works through the same loop a person does:
+
+```
+perceive ──► plan ──► safety gate ──► act ──► verify ──► (repeat until done)
+```
+
+1. **Perceive** — reads the live UI tree (Accessibility), with screenshot + OCR/vision as a fallback for canvas apps, games and images.
+2. **Plan** — a planner decides the next step. An LLM planner sits behind a small `Planner` trait; a deterministic `ScriptedPlanner` covers flows and tests.
+3. **Safety gate** — every action is classified before it runs:
+   - `Auto` — ordinary taps, swipes, typing, app launches.
+   - `Notify` — things you should know about as they happen, e.g. changing a system setting.
+   - `Approve` — calls, SMS, installing/uninstalling apps, deleting files: **never run without your explicit approval**.
+   - `NeedUser` — OTPs, fingerprints, CAPTCHAs and payment confirmations always come back to you.
+4. **Act** — gestures and input are performed exactly like a human finger.
+5. **Verify** — the next perception pass confirms the action actually worked; a full audit log records every step, including denied ones.
+
+## Design principles
+
+- **Rust core, thin shell.** All intelligence lives in a platform-independent Rust core. The Android app is a thin Kotlin shell that only owns the permissions and APIs Rust cannot: Accessibility, Device Owner, MediaProjection, foreground service.
+- **Powerful, but the user is the boss.** A visible *"agent is working"* indicator and a STOP control are always available. Sensitive actions ask first — by default, forever.
+- **Honest by construction.** An action that was not approved is never executed and never logged as if it happened.
+- **One core, every surface.** The same core drives the on-device app and a desktop CLI (ADB mode for developers and fleets).
+
+## Monorepo layout
+
+```
+salver/
+├── apps/
+│   ├── android/            # the phone app — Kotlin shell over the Rust core
+│   │   └── app/src/main/kotlin/agent/
+│   │       ├── AgentAccessibilityService.kt   # eyes + hands: UI tree, gestures, typing
+│   │       ├── AgentDeviceAdmin.kt            # Device Owner entry point
+│   │       ├── AgentForegroundService.kt      # lifetime, working indicator, STOP
+│   │       └── ScreenCapture.kt               # MediaProjection screenshots
+│   └── cli/                # desktop CLI — mock/scripted demos, ADB mode later
+├── packages/
+│   ├── core/               # agent-core: the brain (loop, actions, safety, memory)
+│   └── android-bridge/     # native library the Android app loads (JNI boundary, protocol v1)
+├── tools/                  # shared build / provisioning / release scripts
+└── docs/
+    ├── ARCHITECTURE.md
+    ├── MONOREPO.md         # layout + dependency rules
+    └── ROADMAP.md
+```
+
+Dependency rules: apps may depend on packages; packages never depend on apps; the core never depends on Android. See [docs/MONOREPO.md](docs/MONOREPO.md).
+
+## The action set
+
+`Tap` · `LongPress` · `Swipe` · `TypeText` · `Key` (BACK/HOME/ENTER/RECENTS…) · `LaunchApp` · `OpenUrl` · `Call` *(approve)* · `SendSms` *(approve)* · `SetSetting` *(notify)* · `InstallApk` *(approve)* · `UninstallApp` *(approve)* · `DeleteFile` *(approve)* · `Wait` · `Done` · `NeedUser`
+
+## Getting started
+
+Requirements: a stable Rust toolchain. That's all for the core and the demo.
+
+```bash
+# run every test in the workspace
+cargo test
+
+# run the demo: a scripted flow on a mock device
+cargo run -p agent-cli
+# → Done("demo flow complete")
+```
+
+The Android app additionally needs the Android SDK/NDK and a Gradle project around the shell in `apps/android/` (scaffolding is part of Phase 2). The Kotlin shell is a skeleton today and is verified on a real device, not in CI — see the roadmap for exactly what is done and what is not.
+
+## Status & roadmap
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Rust core loop, safety gate, mock/scripted runs, Android shell skeleton | ✅ Done |
+| 2 | On-device JNI bridge, real UI-tree perception, gesture execution, STOP UI, audit log | Next |
+| 3 | LLM planner, OCR/vision fallback, notifications, calls/SMS/settings/file tools | Planned |
+| 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | Planned |
+| 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Planned |
+
+Current state: workspace tests **11/11 green** (core + bridge), CLI demo runs end-to-end on a mock device. No LLM is wired in yet — planning is scripted — and nothing Android-side has been compiled yet; this README does not pretend otherwise.
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
+
+## Distribution model
+
+Salver is built for end users running it on **their own phones**: install the app, grant Accessibility + Device Owner once during onboarding, and the agent works for you — asking first whenever an action is sensitive.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

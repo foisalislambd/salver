@@ -134,4 +134,5 @@ jobs:
             macOS)   src=target/release/salver-mcp;     name="salver-mcp-v$VERSION-macos" ;;
             Windows) src=target/release/salver-mcp.exe; name="salver-mcp-v$VERSION-windows-x86_64.exe" ;;
           esac
-          gh release upload "v$VERSION" "$src#$name" --clobber
+          cp "$src" "$name"
+          gh release upload "v$VERSION" "$name" --clobber

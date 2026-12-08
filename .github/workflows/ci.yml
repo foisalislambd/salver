@@ -1,0 +1,30 @@
+name: CI
+
+# Rust is the gate for every surface. Android APK builds stay in android.yml
+# so this job stays small enough to run on every pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.83.0
+        with:
+          components: clippy, rustfmt
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+      - name: Release gate script
+        run: |
+          set +e
+          bash tools/check-release.sh 99.0.0
+          code=$?
+          set -e
+          test "$code" -eq 3

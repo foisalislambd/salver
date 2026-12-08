@@ -27,8 +27,15 @@ the same APK as `salver-v<version>.apk`. Users just download and install it.
 
 ```bash
 cd apps/android
-gradle assembleDebug   # APK at app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug   # APK at app/build/outputs/apk/debug/app-debug.apk
+./gradlew lint
 ```
+
+`versionName` is the first line of the repo's `VERSION.md`. The app asks
+for `CALL_PHONE`, `SEND_SMS` and (Android 13+) `POST_NOTIFICATIONS` at
+startup. Screen capture is a `mediaProjection` foreground service so it
+can run on Android 14. Release minify stays off; `proguard-rules.pro`
+keeps the JNI entry points for when it is turned on.
 
 The Rust bridge (`packages/android-bridge`) ships as a JNI library: build it
 per ABI with cargo-ndk into `app/src/main/jniLibs/<abi>/libagent_android_bridge.so`.

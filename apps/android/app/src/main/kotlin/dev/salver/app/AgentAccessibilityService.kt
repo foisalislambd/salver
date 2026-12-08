@@ -1,34 +1,61 @@
 package dev.salver.app
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.Intent
 import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 // The hands of the agent: reads the UI tree and performs gestures exactly like a human finger.
 class AgentAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (instance === this) instance = null
+        return super.onUnbind(intent)
+    }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() {}
-    fun tap(x: Float, y: Float) {
+    fun tap(x: Float, y: Float): Boolean {
         val p = Path().apply { moveTo(x, y) }
-        dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null)
+        return dispatchAndWait(GestureDescription.StrokeDescription(p, 0, 60), 2_000)
     }
-    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long) {
-        // StrokeDescription rejects a zero/negative duration; clamp it.
-        val dur = ms.coerceAtLeast(1)
+    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
+        // StrokeDescription rejects a zero/negative duration. Android also
+        // rejects strokes longer than about a minute, so clamp both ends.
+        val dur = ms.coerceIn(1, 60_000)
         val p = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
-        dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, dur)).build(), null, null)
+        return dispatchAndWait(GestureDescription.StrokeDescription(p, 0, dur), dur + 2_000)
     }
-    fun typeFocused(text: String) {
-        val root = rootInActiveWindow ?: return
+    fun typeFocused(text: String): Boolean {
+        val root = rootInActiveWindow ?: return false
         try {
-            val f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+            val f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
             try {
                 val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-                f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                return f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             } finally { f.recycle() }
         } finally { root.recycle() }
+    }
+
+    private fun dispatchAndWait(stroke: GestureDescription.StrokeDescription, timeoutMs: Long): Boolean {
+        val latch = CountDownLatch(1)
+        val ok = AtomicBoolean(false)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val dispatched = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                ok.set(true)
+                latch.countDown()
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                latch.countDown()
+            }
+        }, null)
+        if (!dispatched) return false
+        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        return ok.get()
     }
     fun uiTree(): AccessibilityNodeInfo? = rootInActiveWindow
 
@@ -89,10 +116,10 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     /** Long-press at a point (core action: long_press). */
-    fun longPress(x: Float, y: Float, ms: Long) {
-        val dur = ms.coerceAtLeast(1)
+    fun longPress(x: Float, y: Float, ms: Long): Boolean {
+        val dur = ms.coerceIn(1, 60_000)
         val p = Path().apply { moveTo(x, y) }
-        dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, dur)).build(), null, null)
+        return dispatchAndWait(GestureDescription.StrokeDescription(p, 0, dur), dur + 2_000)
     }
 
     /** Global keys (core action: key): BACK, HOME, RECENTS, NOTIFICATIONS... */

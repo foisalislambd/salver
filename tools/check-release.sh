@@ -13,6 +13,11 @@ if [ -z "${version:-}" ]; then
   echo "error: no semver found in VERSION.md" >&2
   exit 1
 fi
+pkg=$(grep -o '"version": *"[^"]*"' apps/mcp-npm/package.json | head -1 | cut -d'"' -f4 || true)
+if [ "$pkg" != "$version" ]; then
+  echo "error: apps/mcp-npm/package.json version ($pkg) != VERSION.md ($version)" >&2
+  exit 1
+fi
 
 latest="${1:-}"
 if [ -z "$latest" ]; then

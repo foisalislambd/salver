@@ -1,7 +1,10 @@
 package dev.salver.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
@@ -22,7 +25,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_CAPTURE && resultCode == RESULT_OK && data != null) {
-            capture?.onGranted(resultCode, data)
+            capture?.onGranted(this, resultCode, data)
         }
         refresh()
     }
@@ -36,27 +39,27 @@ class MainActivity : Activity() {
         status = TextView(this).apply { textSize = 18f }
         layout.addView(status)
         layout.addView(Button(this).apply {
-            text = "Start agent"
+            text = getString(R.string.btn_start)
             setOnClickListener { AgentForegroundService.start(this@MainActivity); refresh() }
         })
         layout.addView(Button(this).apply {
-            text = "STOP agent"
+            text = getString(R.string.btn_stop)
             setOnClickListener { AgentForegroundService.stop(this@MainActivity); refresh() }
         })
         layout.addView(Button(this).apply {
-            text = "Run demo flow (open Settings, tap Wi-Fi row)"
+            text = getString(R.string.btn_demo)
             setOnClickListener { runDemoFlow() }
         })
         layout.addView(Button(this).apply {
-            text = "Open Accessibility settings"
+            text = getString(R.string.btn_accessibility)
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
         layout.addView(Button(this).apply {
-            text = "Open notification access settings"
+            text = getString(R.string.btn_notifications)
             setOnClickListener { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
         })
         layout.addView(Button(this).apply {
-            text = "Enable device admin"
+            text = getString(R.string.btn_admin)
             setOnClickListener {
                 val admin = android.content.ComponentName(this@MainActivity, AgentDeviceAdmin::class.java)
                 startActivity(Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
@@ -64,15 +67,34 @@ class MainActivity : Activity() {
             }
         })
         layout.addView(Button(this).apply {
-            text = "Grant screen capture (per session)"
+            text = getString(R.string.btn_capture)
             setOnClickListener {
-                capture = ScreenCapture(this@MainActivity)
+                capture = ScreenCapture()
                 @Suppress("DEPRECATION")
-                startActivityForResult(capture!!.intent(), REQ_CAPTURE)
+                startActivityForResult(capture!!.intent(this@MainActivity), REQ_CAPTURE)
             }
         })
         setContentView(layout)
+        requestAgentPermissions()
         refresh()
+    }
+
+    private fun requestAgentPermissions() {
+        val needed = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.CALL_PHONE)
+        }
+        if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.SEND_SMS)
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (needed.isNotEmpty()) {
+            requestPermissions(needed.toTypedArray(), REQ_PERMS)
+        }
     }
 
     override fun onResume() { super.onResume(); refresh() }
@@ -83,13 +105,18 @@ class MainActivity : Activity() {
         val dpm = getSystemService(android.app.admin.DevicePolicyManager::class.java)
         val owner = dpm?.isDeviceOwnerApp(packageName) == true
         val bridge = NativeBridge.ensureLoaded()
-        status.text = buildString {
-            append("Salver\n")
-            append(if (running) "Agent service: running\n" else "Agent service: stopped\n")
-            append(if (a11y) "Accessibility: connected\n" else "Accessibility: not enabled\n")
-            append(if (owner) "Device owner: yes\n" else "Device owner: no\n")
-            append(if (bridge) "Rust bridge: loaded (protocol v${NativeBridge.protocolVersion()})" else "Rust bridge: not loaded (fallback mode)")
+        val bridgeLine = if (bridge) {
+            getString(R.string.status_bridge_loaded, NativeBridge.protocolVersion())
+        } else {
+            getString(R.string.status_bridge_missing)
         }
+        status.text = listOf(
+            getString(R.string.app_name),
+            getString(if (running) R.string.status_service_running else R.string.status_service_stopped),
+            getString(if (a11y) R.string.status_a11y_on else R.string.status_a11y_off),
+            getString(if (owner) R.string.status_owner_yes else R.string.status_owner_no),
+            bridgeLine,
+        ).joinToString("\n")
     }
 
     /**
@@ -121,10 +148,13 @@ class MainActivity : Activity() {
             val runner = AgentRunner(
                 executor = ActionExecutor(this),
                 approver = { action -> askApproval(action) },
-                log = { msg -> runOnUiThread { status.text = "Salver\n$msg" } },
+                log = { msg -> runOnUiThread { status.text = getString(R.string.status_event, msg) } },
             )
             val outcome = runner.runFlow(flow)
-            runOnUiThread { status.text = "Salver\n$outcome"; refresh() }
+            runOnUiThread {
+                status.text = getString(R.string.status_event, outcome)
+                refresh()
+            }
         }.start()
     }
 
@@ -133,6 +163,10 @@ class MainActivity : Activity() {
         val latch = java.util.concurrent.CountDownLatch(1)
         val result = java.util.concurrent.atomic.AtomicBoolean(false)
         runOnUiThread {
+            if (isFinishing || isDestroyed) {
+                latch.countDown()
+                return@runOnUiThread
+            }
             android.app.AlertDialog.Builder(this)
                 .setTitle("Salver wants to do this:")
                 .setMessage(actionJson)
@@ -145,5 +179,8 @@ class MainActivity : Activity() {
         return result.get()
     }
 
-    companion object { const val REQ_CAPTURE = 42 }
+    companion object {
+        const val REQ_CAPTURE = 42
+        const val REQ_PERMS = 43
+    }
 }

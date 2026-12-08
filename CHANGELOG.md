@@ -5,6 +5,15 @@ every entry here shipped as a GitHub Release with an APK, the CLI
 tarball, and (from 0.3.0) `salver-mcp` binaries for Linux, macOS and
 Windows.
 
+## Unreleased
+
+- Safety gate: deny lists apply to Auto and Notify actions, not only Approve. MCP and HTTP no longer treat `confirm: true` as approval; a person at the computer must accept a prompt (CLI `--yes` still counts). HTTP binds to loopback, requires a bearer token, and rejects browser `Origin` headers.
+- Redaction covers digit runs of 4 or more, credential labels, and the value line under them. `visible_text()` is redacted, so MCP perception and the bridge op do not return OTP or password text. Planner history no longer includes typed secrets.
+- ADB commands are shell-quoted, and `validate()` rejects package names, setting keys, paths and URLs that could escape that quoting. JSON numbers that are not integers, or that do not fit, are rejected. The JSON parser caps nesting and decodes surrogate pairs.
+- Android: runtime permissions, Android 14 foreground-service types for screen capture, gesture completion waits, fail-closed classification when the bridge returns an error, and an APK `versionName` read from `VERSION.md`.
+- Release binaries are per architecture, with a sha256 manifest the npm launcher checks. CI runs fmt, clippy and tests on pull requests.
+- Docs corrected where they claimed the task queue, learned flows, OCR and notifications were already driven by the on-device loop.
+
 ## 0.5.1
 - Production polish: README easy guide + npm badge, roadmap Phase 6,
   this changelog. npm releases are now fully automatic — the release

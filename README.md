@@ -37,12 +37,13 @@ No account, no sign-up, nothing to buy. Pick the way that fits you:
    ```
 4. Restart the AI app and say: *"Open Settings on my phone and check if Wi-Fi is on."*
    That's it — the AI sees the screen and operates the phone through Salver.
-   Sensitive things (calls, SMS, installs) will always ask you first.
+   Sensitive things (calls, SMS, installs) do not run until a person approves
+   them on the computer that is running Salver.
 
 ### Way 3 — Anything else (HTTP, ChatGPT, scripts)
 
 ```bash
-npx -y salver-mcp --http 8930     # REST + OpenAI/Anthropic/OpenAPI endpoints
+npx -y salver-mcp --http 8930     # REST on 127.0.0.1; a bearer token is printed
 npx -y salver-mcp perceive        # or one-shot commands from a terminal
 ```
 
@@ -147,12 +148,12 @@ The Android app is built **on GitHub** (JDK 17, AGP 8.5.2, Kotlin 2.0.20, compil
 |---|---|---|
 | 1 | Rust core loop, safety gate, mock/scripted runs, Android shell skeleton | ✅ Done |
 | 2 | On-device JNI bridge, real UI-tree perception, gesture execution, STOP UI, audit log | ✅ Done — protocol v1, UI-tree JSON, gestures/keys, STOP UI, JNI entry points, and the Rust .so is built in CI and bundled into the APK. On-device run is the remaining verification |
-| 3 | LLM planner, OCR/vision fallback, notifications, calls/SMS/settings/file tools | ✅ Done — planner + redaction, executors, notification listener, screen capture and ML Kit on-device OCR, all driven by the on-device AgentRunner loop |
-| 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | ✅ Done — task queue, learned flows, install/uninstall executors, provisioning documented in docs/PROVISIONING.md (adb + QR) with live status in the app |
-| 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Mostly done — deny lists, redaction, approval dialogs and the control-panel onboarding surface are in; only the real-device beta remains |
-| 6 | Every way in: MCP, HTTP API, ChatGPT Actions, OpenAI/Anthropic formats, one-shot CLI, npm distribution | ✅ Done — one gated `salver-mcp` binary in all modes, published on npm as `salver-mcp` (`npx -y salver-mcp`), releases auto-publish via npm trusted publishing |
+| 3 | LLM planner, OCR/vision fallback, notifications, calls/SMS/settings/file tools | Partial — planner, redaction, executors, notification listener, screen capture and ML Kit OCR are implemented. `AgentRunner` runs scripted flows from the UI tree; it does not yet merge OCR, screenshots or notifications into that loop |
+| 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | Partial — install/uninstall executors and provisioning docs are in, and the control panel shows device-owner status. `TaskQueue` and learned flows are core types with tests; nothing schedules or replays them yet, and the app does not call `DevicePolicyManager` |
+| 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Mostly done — deny lists are enforced for every sensitivity (not only Approve), redaction covers text that leaves the device, and approval dialogs are in. The phone UI does not edit deny lists yet (MCP reads `SALVER_BLOCK_PACKAGES` / `SALVER_BLOCK_SETTINGS`). Real-device beta remains |
+| 6 | Every way in: MCP, HTTP API, ChatGPT Actions, OpenAI/Anthropic formats, one-shot CLI, npm distribution | ✅ Done — one `salver-mcp` binary. HTTP binds to `127.0.0.1`, requires a bearer token, and rejects browser `Origin` headers. Approve actions need a person at that computer (CLI `--yes`, or a yes/no prompt). npm downloads are checksum-verified |
 
-Current state: workspace tests **30/30 green** (16 core + 8 bridge + 6 MCP server). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android app has a full action executor, notification listener, screen capture with ML Kit OCR, the on-device AgentRunner loop, and the Rust bridge `.so` bundled into the APK by CI; Device Owner provisioning is documented in [docs/PROVISIONING.md](docs/PROVISIONING.md). From a computer, **any AI the user already has** can drive the phone — MCP, HTTP, ChatGPT Actions, SDK formats or CLI ([docs/CONTROL.md](docs/CONTROL.md)) — with `salver-mcp` installable in one line from npm and every GitHub release auto-publishing to npm via trusted publishing. The one thing left is a beta run on a real phone.
+Current state: workspace tests **46/46 green** (24 core + 11 bridge + 11 MCP server, including the ADB transport). The core validates actions before the gate, enforces per-app and per-setting deny lists on Auto and Notify as well as Approve, redacts OTP/password/card-shaped text in `visible_text()` (so MCP, HTTP and LLM prompts all see it), and keeps typed secrets out of planner history. The Android app asks for runtime permissions, classifies every on-device step through the bridge (and fails closed if classification errors), and builds an APK in CI with the Rust `.so` bundled. From a computer, an AI can drive the phone over ADB — MCP, HTTP, SDK formats or CLI ([docs/CONTROL.md](docs/CONTROL.md)). What is still not wired is listed in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#not-wired-yet). The real-device beta is still open.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
 

@@ -11,8 +11,12 @@ Done: first publish completed (0.0.0 live after npm's staged-publishing
 approval), Trusted Publisher configured on the package (GitHub Actions,
 owner `foisalislambd`, repo `salver`, workflow `release.yml`), and the
 `NPM_PUBLISH=true` repository variable is set — every release from 0.5.1
-onward auto-publishes. The sections below remain as the record of how the
-one-time setup worked.
+onward auto-publishes. npm publish waits until the per-architecture
+binaries and `salver-mcp-v<version>-sha256.txt` are on the GitHub release.
+The launcher checks that manifest and refuses non-https redirects.
+Asset names: `linux-x86_64`, `linux-aarch64`, `macos-aarch64`,
+`macos-x86_64`, `windows-x86_64.exe`. The sections below remain as the
+record of how the one-time setup worked.
 
 ## First publish (one time, by the maintainer)
 

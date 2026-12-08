@@ -13,6 +13,10 @@ import android.service.notification.StatusBarNotification
 class AgentNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() { instance = this }
     override fun onListenerDisconnected() { if (instance === this) instance = null }
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras

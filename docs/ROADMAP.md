@@ -3,8 +3,8 @@
 Phase 1 (2026-12-08): Rust core loop + safety gate + mock/scripted runs [done], Android shell skeleton [done].
 
 Phase 2: On-device JNI bridge, real UI-tree perception, gesture execution, foreground STOP UI, audit log.
-- [done] Bridge protocol v1 in Rust: dependency-free JSON codec, screen parsing, action
-  parse/serialize with validation, `handle_message` ops (classify / find / visible_text), 7 bridge tests.
+- [done] Bridge protocol v1 in Rust: dependency-free JSON codec (depth-capped, surrogate pairs), screen parsing, action
+  parse/serialize with validation, `handle_message` ops (classify / find / visible_text). `visible_text` is redacted.
 - [done] Kotlin shell serializes the live UI tree to protocol JSON (`uiTreeJson`), and implements
   tap / long-press / swipe / type / global keys (BACK/HOME/RECENTS/...).
 - [done] Foreground service with persistent notification + STOP action; MainActivity control panel.
@@ -25,20 +25,20 @@ Phase 3: LLM planner integration, OCR/vision fallback, notifications, calls/SMS/
 - [done in shell] `AgentNotificationListener` (perception), `ActionExecutor` (tap/swipe/type/keys,
   launch, URL, call, SMS, settings, install/uninstall intents, delete file, wait),
   `ScreenCapture` (MediaProjection one-frame PNG) + `OcrHelper` (ML Kit on-device OCR),
-  `AgentRunner` (the on-device perceive -> classify -> approve -> execute loop).
+  `AgentRunner` (the on-device perceive -> classify -> approve -> execute loop
+  over the UI tree; OCR, screenshots and notifications are not inputs to that loop yet).
 
 Phase 4: Device Owner provisioning (QR/NFC), app install/uninstall, multi-step task engine, scheduled/recurring tasks, learned per-app flows.
-- [done in core] Task engine data model: `TaskQueue` with one-shot + repeating tasks, due ordering, roll-forward.
-- [done in core] Learned flows stored in `Memory.flows` (package -> action sequence).
+- [done in core, not scheduled] Task engine data model: `TaskQueue` with one-shot + repeating tasks, due ordering, overflow-safe roll-forward. No caller runs the queue on a clock.
+- [done in core, not replayed] Learned flows stored in `Memory.flows` (package -> action sequence).
 - [done] Install/uninstall executors exist in the shell (system intents); Device Owner
   provisioning is documented end-to-end in docs/PROVISIONING.md (adb + QR enrollment)
   and the control panel shows live device-owner status. Enrollment itself is a
   device-side action by Android's design.
 
 Phase 5: Hardening for public users: onboarding, permission explanations, per-app controls, privacy (on-device redaction of passwords/OTP screens), beta on real devices.
-- [done in core] Per-app / per-setting deny lists via `GuardedApprover` (blocked targets refused without asking).
-- [done in core] `redact()`: OTP-shaped digit runs and password lines are masked before screen
-  text can leave the device (applied in every LLM prompt).
+- [done in core] Per-app / per-setting deny lists via `GuardedApprover`. `policy_allow` runs for every action, so an Auto launch or a Notify setting on the list is refused. MCP honors `SALVER_BLOCK_PACKAGES` and `SALVER_BLOCK_SETTINGS`. The phone UI does not edit the lists yet.
+- [done in core] `redact()`: digit runs of 4+, credential lines, and the line after a Password/PIN label. `visible_text()` applies it, so prompts and MCP perception both get masked text.
 - [done] MainActivity is the onboarding/control surface: live status (service, accessibility,
   device owner, bridge), start/stop, every permission grant, approval dialogs, demo flow.
 - [todo] Real-device beta — the one item no amount of code can finish from here.

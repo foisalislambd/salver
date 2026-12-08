@@ -40,6 +40,11 @@ jobs:
             echo "::notice::Skipping release: $version is not higher than $latest"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          pkg=$(grep -o '"version": *"[^"]*"' apps/mcp-npm/package.json | head -1 | cut -d'"' -f4)
+          if [ "$pkg" != "$version" ]; then
+            echo "::error::apps/mcp-npm/package.json version ($pkg) != VERSION.md ($version)"
+            exit 1
+          fi
 
       - name: Run tests
         if: steps.gate.outputs.release == 'true'
@@ -99,6 +104,10 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk \
             "$GITHUB_WORKSPACE/dist/salver-v${{ steps.gate.outputs.version }}.apk"
 
+      - name: Pack npm launcher tarball
+        if: steps.gate.outputs.release == 'true'
+        run: npm pack ./apps/mcp-npm --pack-destination dist
+
       - name: Create tag and GitHub Release
         if: steps.gate.outputs.release == 'true'
         env:
@@ -136,3 +145,22 @@ jobs:
           esac
           cp "$src" "$name"
           gh release upload "v$VERSION" "$name" --clobber
+
+  publish-npm:
+    needs: release
+    if: needs.release.outputs.released == 'true' && vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) — no token stored anywhere
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Publish salver-mcp (trusted publishing)
+        working-directory: apps/mcp-npm
+        run: |
+          npm install -g npm@latest
+          npm publish --provenance --access public

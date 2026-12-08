@@ -4,6 +4,8 @@ One repo, one version, one lockfile - every product builds from the same core.
 - apps/cli/       - desktop CLI: drives a phone over ADB / runs mock + scripted flows.
 - apps/mcp-server/ - salver-mcp: MCP server (stdio JSON-RPC) exposing the phone as tools
   to any desktop AI, over ADB, through the core safety gate.
+- apps/mcp-npm/    - the npm launcher package (name: salver-mcp): npx downloads the
+  matching GitHub Release binary and runs it. Version must equal root VERSION.md.
 - packages/core/  - agent-core: perceive -> plan -> safety -> act -> verify loop, actions, memory. Shared by every app.
 - packages/android-bridge/ - Rust native library the Android app loads (JNI boundary, protocol v1).
 - tools/          - shared build / provisioning / release scripts.

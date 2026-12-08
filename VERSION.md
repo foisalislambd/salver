@@ -1,4 +1,4 @@
-0.5.0
+0.5.1
 
 <!--
 Release source of truth. The release workflow (.github/workflows/release.yml)

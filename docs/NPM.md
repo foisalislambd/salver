@@ -5,6 +5,15 @@ real Rust binary from this repo's GitHub Releases and runs it. The package
 lives in `apps/mcp-npm/` and its `version` must always equal root
 `VERSION.md` (the release workflow fails the release if they drift).
 
+## Status
+
+Done: first publish completed (0.0.0 live after npm's staged-publishing
+approval), Trusted Publisher configured on the package (GitHub Actions,
+owner `foisalislambd`, repo `salver`, workflow `release.yml`), and the
+`NPM_PUBLISH=true` repository variable is set — every release from 0.5.1
+onward auto-publishes. The sections below remain as the record of how the
+one-time setup worked.
+
 ## First publish (one time, by the maintainer)
 
 npm's current policy blocks brand-new packages from token/CI publishing —

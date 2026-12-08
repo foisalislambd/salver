@@ -42,3 +42,15 @@ Phase 5: Hardening for public users: onboarding, permission explanations, per-ap
 - [done] MainActivity is the onboarding/control surface: live status (service, accessibility,
   device owner, bridge), start/stop, every permission grant, approval dialogs, demo flow.
 - [todo] Real-device beta — the one item no amount of code can finish from here.
+
+Phase 6: Every way in + distribution.
+- [done] `salver-mcp` in four modes over one gated call path: MCP stdio (16 tools),
+  HTTP API (REST + OpenAI/Anthropic tool formats + OpenAPI for ChatGPT Actions),
+  one-shot CLI, whole-goal LLM mode. docs/CONTROL.md maps all seven ways.
+- [done] npm distribution: the `salver-mcp` launcher package (npx downloads the
+  matching GitHub Release binary). First publish done under npm's staged
+  publishing (0.0.0 live); Trusted Publisher (GitHub Actions, release.yml)
+  configured by the maintainer + `NPM_PUBLISH=true` repo variable, so releases
+  auto-publish with OIDC provenance — no npm token stored anywhere.
+- [done] README easy guide (5 minutes, 3 ways) and CHANGELOG.md.
+- [todo] Real-device beta — still the one item that needs a physical phone.

@@ -4,6 +4,7 @@
 [![Release](https://github.com/foisalislambd/salver/actions/workflows/release.yml/badge.svg)](https://github.com/foisalislambd/salver/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/foisalislambd/salver)](https://github.com/foisalislambd/salver/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![npm](https://img.shields.io/npm/v/salver-mcp)](https://www.npmjs.com/package/salver-mcp)
 
 **Your phone, at your service.**
 
@@ -149,8 +150,9 @@ The Android app is built **on GitHub** (JDK 17, AGP 8.5.2, Kotlin 2.0.20, compil
 | 3 | LLM planner, OCR/vision fallback, notifications, calls/SMS/settings/file tools | ✅ Done — planner + redaction, executors, notification listener, screen capture and ML Kit on-device OCR, all driven by the on-device AgentRunner loop |
 | 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | ✅ Done — task queue, learned flows, install/uninstall executors, provisioning documented in docs/PROVISIONING.md (adb + QR) with live status in the app |
 | 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Mostly done — deny lists, redaction, approval dialogs and the control-panel onboarding surface are in; only the real-device beta remains |
+| 6 | Every way in: MCP, HTTP API, ChatGPT Actions, OpenAI/Anthropic formats, one-shot CLI, npm distribution | ✅ Done — one gated `salver-mcp` binary in all modes, published on npm as `salver-mcp` (`npx -y salver-mcp`), releases auto-publish via npm trusted publishing |
 
-Current state: workspace tests **24/24 green** (16 core + 8 bridge). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android app has a full action executor, notification listener and screen capture, and **builds on GitHub Actions — release v0.1.1 ships an installable APK**. As of v0.3.0 the Rust bridge .so is bundled into the APK by CI, the on-device AgentRunner loop drives the executor through the safety gate, Device Owner provisioning is documented in [docs/PROVISIONING.md](docs/PROVISIONING.md), and the **MCP server + HTTP/CLI surfaces** let any AI the user already has drive the phone over ADB ([docs/CONTROL.md](docs/CONTROL.md)). The one thing left is a beta run on a real phone.
+Current state: workspace tests **30/30 green** (16 core + 8 bridge + 6 MCP server). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android app has a full action executor, notification listener, screen capture with ML Kit OCR, the on-device AgentRunner loop, and the Rust bridge `.so` bundled into the APK by CI; Device Owner provisioning is documented in [docs/PROVISIONING.md](docs/PROVISIONING.md). From a computer, **any AI the user already has** can drive the phone — MCP, HTTP, ChatGPT Actions, SDK formats or CLI ([docs/CONTROL.md](docs/CONTROL.md)) — with `salver-mcp` installable in one line from npm and every GitHub release auto-publishing to npm via trusted publishing. The one thing left is a beta run on a real phone.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
 

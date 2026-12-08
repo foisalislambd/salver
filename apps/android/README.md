@@ -19,13 +19,18 @@ with the Rust safety gate in front. Rust core is loaded as a native library (JNI
 
 ## Build
 
-Requires JDK 17 + Android SDK (platform 34, build-tools 34):
+**On GitHub (the normal path):** the `Android APK` workflow builds the debug
+APK on every change and uploads it as a run artifact; every Release attaches
+the same APK as `salver-v<version>.apk`. Users just download and install it.
+
+**Locally:** JDK 17 + Android SDK (platform 34, build-tools 34) + Gradle 8.7:
 
 ```bash
 cd apps/android
-./gradlew assembleDebug
+gradle assembleDebug   # APK at app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The Rust bridge (`packages/android-bridge`) is wired in as a JNI library in
-Phase 2; until then the shell builds and runs standalone, and the core logic
-is exercised by the Rust workspace tests.
+The Rust bridge (`packages/android-bridge`) ships as a JNI library: build it
+per ABI with cargo-ndk into `app/src/main/jniLibs/<abi>/libagent_android_bridge.so`.
+Without the .so the app still builds and runs; `NativeBridge.ensureLoaded()`
+reports false and the shell falls back to direct executor calls.

@@ -1,6 +1,13 @@
 # Salver
 
+[![Android APK](https://github.com/foisalislambd/salver/actions/workflows/android.yml/badge.svg)](https://github.com/foisalislambd/salver/actions/workflows/android.yml)
+[![Release](https://github.com/foisalislambd/salver/actions/workflows/release.yml/badge.svg)](https://github.com/foisalislambd/salver/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/foisalislambd/salver)](https://github.com/foisalislambd/salver/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 **Your phone, at your service.**
+
+📱 **[Download the latest APK](https://github.com/foisalislambd/salver/releases/latest)** — built by GitHub Actions from this source, ready to install.
 
 Salver is an AI agent that operates your Android phone the way you do — by looking at the screen, tapping, swiping, typing, opening apps, changing settings, sending messages and finishing multi-step tasks — while you stay in control of anything that matters.
 
@@ -39,12 +46,16 @@ perceive ──► plan ──► safety gate ──► act ──► verify ─
 salver/
 ├── apps/
 │   ├── android/            # the phone app — Kotlin shell over the Rust core
-│   │   └── app/src/main/kotlin/agent/
-│   │       ├── AgentAccessibilityService.kt   # eyes + hands: UI tree, gestures, typing
-│   │       ├── AgentDeviceAdmin.kt            # Device Owner entry point
+│   │   └── app/src/main/kotlin/dev/salver/app/
+│   │       ├── MainActivity.kt                # control panel: start/stop, permission grants
+│   │       ├── AgentAccessibilityService.kt   # eyes + hands: UI tree → JSON, gestures, keys, typing
+│   │       ├── ActionExecutor.kt              # runs every protocol action (call, SMS, settings, files…)
 │   │       ├── AgentForegroundService.kt      # lifetime, working indicator, STOP
-│   │       └── ScreenCapture.kt               # MediaProjection screenshots
-│   └── cli/                # desktop CLI — mock/scripted demos, ADB mode later
+│   │       ├── AgentNotificationListener.kt   # notification perception channel
+│   │       ├── ScreenCapture.kt               # MediaProjection one-frame screenshots
+│   │       ├── AgentDeviceAdmin.kt            # Device Owner entry point
+│   │       └── NativeBridge.kt                # JNI handle to the Rust bridge
+│   └── cli/                # desktop CLI — scripted demo + LLM mode (`agent-cli llm`)
 ├── packages/
 │   ├── core/               # agent-core: the brain (loop, actions, safety, memory)
 │   └── android-bridge/     # native library the Android app loads (JNI boundary, protocol v1)
@@ -72,21 +83,25 @@ cargo test
 # run the demo: a scripted flow on a mock device
 cargo run -p agent-cli
 # → Done("demo flow complete")
+
+# plan with a real LLM (OpenAI-compatible endpoint, your own key):
+SALVER_LLM_API_KEY=... cargo run -p agent-cli -- llm "tap the Wi-Fi row"
+# optional: SALVER_LLM_ENDPOINT, SALVER_LLM_MODEL
 ```
 
-The Android app additionally needs JDK 17 + the Android SDK. A Gradle project now wraps the shell in `apps/android/` (AGP 8.5.2, Kotlin 2.0.20, compileSdk 34); see [apps/android/README.md](apps/android/README.md). The JNI wiring of the Rust bridge is the remaining Phase 2 step — see the roadmap for exactly what is done and what is not.
+The Android app is built **on GitHub** (JDK 17, AGP 8.5.2, Kotlin 2.0.20, compileSdk 34) — every change produces an APK artifact, and every release attaches one. Local builds work too; see [apps/android/README.md](apps/android/README.md).
 
 ## Status & roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Rust core loop, safety gate, mock/scripted runs, Android shell skeleton | ✅ Done |
-| 2 | On-device JNI bridge, real UI-tree perception, gesture execution, STOP UI, audit log | In progress — protocol v1, UI-tree JSON, gestures/keys, STOP UI, Gradle scaffold and JNI entry points done; verified APK build in progress |
+| 2 | On-device JNI bridge, real UI-tree perception, gesture execution, STOP UI, audit log | ✅ Done in code — protocol v1, UI-tree JSON, gestures/keys, STOP UI, JNI entry points; APK builds verified on GitHub (v0.1.1 shipped). On-device run is the remaining verification |
 | 3 | LLM planner, OCR/vision fallback, notifications, calls/SMS/settings/file tools | Mostly done — planner + redaction + executors + notification listener + screen capture in; on-device OCR wiring remains |
 | 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | Partial — task queue, learned flows and install/uninstall executors in; Device Owner provisioning remains |
 | 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Partial — deny lists, redaction and control panel in; guided onboarding + beta remain |
 
-Current state: workspace tests **24/24 green** (16 core + 8 bridge). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android shell has a Gradle project, JNI bridge entry points, a full action executor, notification listener and screen capture. The APK build is being verified on this machine; a real-device run is still ahead.
+Current state: workspace tests **24/24 green** (16 core + 8 bridge). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android app has a full action executor, notification listener and screen capture, and **builds on GitHub Actions — release v0.1.1 ships an installable APK**. What remains is verification on a real phone, Device Owner provisioning, and bundling the Rust .so into the APK via cargo-ndk (the app runs without it today through the bridge fallback).
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
 
@@ -100,7 +115,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/
 
 Releases are driven by **[VERSION.md](VERSION.md)** at the repo root — it is the single source of truth:
 
-- Bump the version in `VERSION.md` to a number **higher** than the latest release and merge to `main` → the release workflow tags `v<version>`, creates a GitHub Release with generated notes, and attaches the built CLI tarball (and the debug APK when the Gradle wrapper is present).
+- Bump the version in `VERSION.md` to a number **higher** than the latest release and merge to `main` → the release workflow runs the tests, tags `v<version>`, creates a GitHub Release with generated notes, and attaches the **APK** and the CLI tarball.
 - Same or lower number → the workflow runs, decides there is nothing to do, and releases nothing.
 
 `tools/check-release.sh` runs the same comparison locally.

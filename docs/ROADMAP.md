@@ -11,8 +11,10 @@ Phase 2: On-device JNI bridge, real UI-tree perception, gesture execution, foreg
 - [done] Gradle project scaffolded around the shell (AGP 8.5.2, Kotlin 2.0.20, compileSdk 34).
 - [done] JNI entry points over `handle_message` (`Java_dev_salver_app_NativeBridge_*`, jni crate)
   + Kotlin `NativeBridge`. The .so is built with cargo-ndk per ABI into `app/src/main/jniLibs/`.
-- [in progress] First verified `assembleDebug` (JDK 17 + SDK are being installed on the dev VM);
-  on-device run still needs a real phone or CI emulator.
+- [done] `assembleDebug` verified on GitHub Actions; release v0.1.1 ships the APK.
+  On-device run still needs a real phone or CI emulator.
+- [todo] Bundle the bridge .so into the APK (cargo-ndk in CI) — the app currently
+  runs through the NativeBridge fallback without it.
 
 Phase 3: LLM planner integration, OCR/vision fallback, notifications, calls/SMS/settings/file tools.
 - [done in core] Action validation before the safety gate; `find_tap_point` (text/desc -> tap point);

@@ -46,17 +46,34 @@ pub struct UiNode {
     pub package: String, pub clickable: bool, pub editable: bool,
     pub bounds: (i32,i32,i32,i32), pub children: Vec<UiNode>,
 }
+/// Real Android UI trees are shallow, but perception input is untrusted: cap
+/// traversal depth so a pathological tree cannot overflow the stack.
+pub const MAX_TREE_DEPTH: usize = 256;
 impl UiNode {
-    pub fn center(&self) -> (i32,i32) { ((self.bounds.0+self.bounds.2)/2, (self.bounds.1+self.bounds.3)/2) }
-    pub fn find_text(&self, needle: &str) -> Option<&UiNode> {
-        if self.text.contains(needle) || self.content_desc.contains(needle) { return Some(self); }
-        self.children.iter().find_map(|c| c.find_text(needle))
+    pub fn center(&self) -> (i32,i32) {
+        // i64 math: extreme bounds from a malformed tree must not overflow.
+        let cx = (self.bounds.0 as i64 + self.bounds.2 as i64) / 2;
+        let cy = (self.bounds.1 as i64 + self.bounds.3 as i64) / 2;
+        (cx.clamp(i32::MIN as i64, i32::MAX as i64) as i32,
+         cy.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
     }
-    pub fn flatten_text(&self) -> String {
-        let mut out = String::new();
+    /// Case-insensitive substring search over text and content-description
+    /// (planners and users rarely match the screen's exact casing).
+    pub fn find_text(&self, needle: &str) -> Option<&UiNode> { self.find_text_d(needle, 0) }
+    fn find_text_d(&self, needle: &str, depth: usize) -> Option<&UiNode> {
+        let n = needle.to_lowercase();
+        if self.text.to_lowercase().contains(&n) || self.content_desc.to_lowercase().contains(&n) { return Some(self); }
+        if depth >= MAX_TREE_DEPTH { return None; }
+        self.children.iter().find_map(|c| c.find_text_d(needle, depth + 1))
+    }
+    pub fn flatten_text(&self) -> String { let mut out = String::new(); self.flatten_d(&mut out, 0); out }
+    fn flatten_d(&self, out: &mut String, depth: usize) {
         if !self.text.is_empty() { out.push_str(&self.text); out.push('\n'); }
-        for c in &self.children { out.push_str(&c.flatten_text()); }
-        out
+        // Icon-only nodes carry their label in content_desc; without it the
+        // planner is blind to most toolbars.
+        if !self.content_desc.is_empty() && self.content_desc != self.text { out.push_str(&self.content_desc); out.push('\n'); }
+        if depth >= MAX_TREE_DEPTH { return; }
+        for c in &self.children { c.flatten_d(out, depth + 1); }
     }
 }
 
@@ -84,7 +101,12 @@ pub trait Planner {
     /// Given the goal, history and current screen, decide the next action.
     fn next_action(&mut self, goal: &str, history: &[String], screen: &ScreenState) -> Result<Action, String>;
 }
-pub trait Approver { fn approve(&mut self, action: &Action) -> bool; }
+pub trait Approver {
+    fn approve(&mut self, action: &Action) -> bool;
+    /// Called for `Notify`-sensitivity actions before they run, so the shell
+    /// can surface "the agent is about to change a setting" to the user.
+    fn notify(&mut self, _action: &Action) {}
+}
 pub struct AutoApprover; // tests / trusted mode only
 impl Approver for AutoApprover { fn approve(&mut self, _a: &Action) -> bool { true } }
 pub struct DenySensitive;
@@ -94,7 +116,15 @@ impl Approver for DenySensitive { fn approve(&mut self, a: &Action) -> bool { a.
 pub struct Memory { pub facts: BTreeMap<String,String>, pub episodes: Vec<String> }
 impl Memory {
     pub fn remember(&mut self, k: impl Into<String>, v: impl Into<String>) { self.facts.insert(k.into(), v.into()); }
-    pub fn log(&mut self, e: impl Into<String>) { self.episodes.push(e.into()); }
+    pub fn log(&mut self, e: impl Into<String>) {
+        self.episodes.push(e.into());
+        // Long-running agents must not grow the audit log without bound.
+        const MAX_EPISODES: usize = 1000;
+        if self.episodes.len() > MAX_EPISODES {
+            let excess = self.episodes.len() - MAX_EPISODES;
+            self.episodes.drain(..excess);
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,16 +141,25 @@ impl<D: Device, P: Planner, A: Approver> Agent<D,P,A> {
         for step in 0..self.max_steps {
             let screen = match self.device.perceive() { Ok(s)=>s, Err(e)=>return RunOutcome::Failed(e) };
             let action = match self.planner.next_action(goal, &history, &screen) { Ok(a)=>a, Err(e)=>return RunOutcome::Failed(e) };
-            history.push(format!("step {step}: {action:?} on {}", screen.package));
-            self.memory.log(history.last().unwrap().clone());
             match &action {
-                Action::Done{summary} => return RunOutcome::Done(summary.clone()),
-                Action::NeedUser{reason} => return RunOutcome::NeedUser(reason.clone()),
+                Action::Done{summary} => { self.memory.log(format!("step {step}: done: {summary}")); return RunOutcome::Done(summary.clone()); }
+                Action::NeedUser{reason} => { self.memory.log(format!("step {step}: need-user: {reason}")); return RunOutcome::NeedUser(reason.clone()); }
                 _ => {}
             }
-            if action.sensitivity() == Sensitivity::Approve && !self.approver.approve(&action) {
-                return RunOutcome::NeedUser(format!("approval denied for {action:?}"));
+            // Safety gate runs BEFORE anything is recorded as done or executed.
+            match action.sensitivity() {
+                Sensitivity::Approve if !self.approver.approve(&action) => {
+                    self.memory.log(format!("step {step}: DENIED {action:?} on {}", screen.package));
+                    return RunOutcome::NeedUser(format!("approval denied for {action:?}"));
+                }
+                Sensitivity::Notify => {
+                    self.approver.notify(&action);
+                    self.memory.log(format!("step {step}: NOTIFY {action:?} on {}", screen.package));
+                }
+                _ => {}
             }
+            history.push(format!("step {step}: {action:?} on {}", screen.package));
+            self.memory.log(history.last().unwrap().clone());
             if let Err(e) = self.device.execute(&action) { return RunOutcome::Failed(e); }
         }
         RunOutcome::StepLimit
@@ -136,7 +175,7 @@ impl ScriptedPlanner { pub fn new(steps: Vec<Action>) -> Self { Self{steps, idx:
 impl Planner for ScriptedPlanner {
     fn next_action(&mut self, _g: &str, _h: &[String], _s: &ScreenState) -> Result<Action, String> {
         let a = self.steps.get(self.idx).cloned().unwrap_or(Action::Done{summary:"script finished".into()});
-        self.idx += 1; Ok(a)
+        self.idx = self.idx.saturating_add(1); Ok(a)
     }
 }
 
@@ -173,6 +212,41 @@ mod tests {
         assert_eq!(agent.run("tap then finish"), RunOutcome::Done("ok".into()));
         assert_eq!(agent.device.executed.len(), 1);
         assert_eq!(agent.memory.episodes.len(), 2);
+    }
+    #[test] fn find_text_is_case_insensitive() {
+        let s = screen_with("Settings");
+        assert!(s.root.as_ref().unwrap().find_text("settings").is_some());
+        assert!(s.root.as_ref().unwrap().find_text("SETTINGS").is_some());
+    }
+    #[test] fn flatten_includes_content_desc() {
+        let n = UiNode{ content_desc: "Back button".into(), ..Default::default() };
+        assert!(n.flatten_text().contains("Back button"));
+    }
+    #[test] fn center_handles_extreme_bounds() {
+        let n = UiNode{ bounds: (i32::MAX - 10, 0, i32::MAX, 10), ..Default::default() };
+        let (cx, _cy) = n.center();
+        assert!(cx > i32::MAX - 10);
+    }
+    #[test] fn deep_tree_does_not_overflow() {
+        let mut n = UiNode{ text: "leaf".into(), ..Default::default() };
+        for _ in 0..5000 { n = UiNode{ children: vec![n], ..Default::default() }; }
+        assert!(n.find_text("leaf").is_none()); // depth-capped, no stack overflow
+        assert!(n.flatten_text().len() < 100_000);
+    }
+    struct RecordingApprover { notified: Vec<String> }
+    impl Approver for RecordingApprover {
+        fn approve(&mut self, _a: &Action) -> bool { true }
+        fn notify(&mut self, a: &Action) { self.notified.push(format!("{a:?}")); }
+    }
+    #[test] fn notify_actions_are_surfaced() {
+        let plan = ScriptedPlanner::new(vec![
+            Action::SetSetting{key:"wifi".into(), value:"on".into()},
+            Action::Done{summary:"ok".into()},
+        ]);
+        let mut agent = Agent::new(MockDevice::default(), plan, RecordingApprover{notified: vec![]});
+        assert_eq!(agent.run("turn wifi on"), RunOutcome::Done("ok".into()));
+        assert_eq!(agent.approver.notified.len(), 1);
+        assert!(agent.memory.episodes.iter().any(|e| e.contains("NOTIFY")));
     }
     #[test] fn agent_blocks_unapproved_call() {
         let plan = ScriptedPlanner::new(vec![Action::Call{number:"999".into()}]);

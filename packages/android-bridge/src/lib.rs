@@ -309,6 +309,59 @@ pub fn value_to_json(j: &Json) -> String {
     }
 }
 
+// ---------- shared LLM transport (desktop tools) ----------
+/// OpenAI-compatible chat-completions transport via curl, shared by the CLI
+/// and the MCP server. The API key never leaves the user's environment.
+/// Env: SALVER_LLM_ENDPOINT (default https://api.openai.com/v1/chat/completions),
+///      SALVER_LLM_MODEL (default gpt-4o-mini), SALVER_LLM_API_KEY (required).
+pub struct CurlTransport {
+    pub endpoint: String,
+    pub model: String,
+    pub key: String,
+}
+impl CurlTransport {
+    pub fn from_env() -> Result<Self, String> {
+        let key = std::env::var("SALVER_LLM_API_KEY")
+            .ok().filter(|k| !k.is_empty())
+            .ok_or("SALVER_LLM_API_KEY is not set")?;
+        Ok(Self {
+            endpoint: std::env::var("SALVER_LLM_ENDPOINT")
+                .unwrap_or_else(|_| "https://api.openai.com/v1/chat/completions".into()),
+            model: std::env::var("SALVER_LLM_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into()),
+            key,
+        })
+    }
+}
+impl agent_core::LlmTransport for CurlTransport {
+    fn complete(&mut self, prompt: &str) -> Result<String, String> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let body = format!(
+            "{{\"model\":\"{}\",\"messages\":[{{\"role\":\"user\",\"content\":\"{}\"}}],\"temperature\":0}}",
+            escape_json(&self.model),
+            escape_json(prompt),
+        );
+        let mut child = Command::new("curl")
+            .args(["-sS", "-X", "POST", &self.endpoint,
+                   "-H", "Content-Type: application/json",
+                   "-H", &format!("Authorization: Bearer {}", self.key),
+                   "-d", "@-"])
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+            .spawn().map_err(|e| format!("curl spawn failed: {e}"))?;
+        child.stdin.take().unwrap().write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+        let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!("llm http failed: {}", String::from_utf8_lossy(&out.stderr)));
+        }
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let j = parse_json(&text).map_err(|e| format!("llm reply not json: {e}"))?;
+        let content = j.get("choices").and_then(|c| c.as_arr()).and_then(|a| a.first())
+            .and_then(|c| c.get("message")).and_then(|m| m.get("content"))
+            .and_then(|c| c.as_str()).ok_or("llm reply missing choices[0].message.content")?;
+        Ok(content.to_string())
+    }
+}
+
 // ---------- JNI entry points (called from Kotlin NativeBridge) ----------
 // Thin wrappers over handle_message: JSON string in, JSON string out.
 // Errors come back as {"error":"..."} JSON rather than a thrown exception,

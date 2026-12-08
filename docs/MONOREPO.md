@@ -2,6 +2,8 @@
 One repo, one version, one lockfile - every product builds from the same core.
 - apps/android/   - the Android phone app (Kotlin shell: Accessibility, Device Owner, MediaProjection, foreground STOP UI). This is the mobile version.
 - apps/cli/       - desktop CLI: drives a phone over ADB / runs mock + scripted flows.
+- apps/mcp-server/ - salver-mcp: MCP server (stdio JSON-RPC) exposing the phone as tools
+  to any desktop AI, over ADB, through the core safety gate.
 - packages/core/  - agent-core: perceive -> plan -> safety -> act -> verify loop, actions, memory. Shared by every app.
 - packages/android-bridge/ - Rust native library the Android app loads (JNI boundary, protocol v1).
 - tools/          - shared build / provisioning / release scripts.

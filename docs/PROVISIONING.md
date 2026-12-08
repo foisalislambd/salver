@@ -30,7 +30,7 @@ code whose payload is:
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME":
     "dev.salver.app/.AgentDeviceAdmin",
   "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION":
-    "https://github.com/foisalislambd/salver/releases/latest/download/salver-v0.2.0.apk",
+    "https://github.com/foisalislambd/salver/releases/latest" (download the salver-v<version>.apk asset of the latest release),
   "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": true,
   "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": false
 }

@@ -12,9 +12,9 @@ Phase 2: On-device JNI bridge, real UI-tree perception, gesture execution, foreg
 - [done] JNI entry points over `handle_message` (`Java_dev_salver_app_NativeBridge_*`, jni crate)
   + Kotlin `NativeBridge`. The .so is built with cargo-ndk per ABI into `app/src/main/jniLibs/`.
 - [done] `assembleDebug` verified on GitHub Actions; release v0.1.1 ships the APK.
-  On-device run still needs a real phone or CI emulator.
-- [todo] Bundle the bridge .so into the APK (cargo-ndk in CI) — the app currently
-  runs through the NativeBridge fallback without it.
+- [done] The bridge .so is built with cargo-ndk in CI (arm64-v8a, armeabi-v7a, x86_64)
+  and bundled into the APK; the NativeBridge fallback remains for safety.
+- [todo] On-device run verification — needs a real phone or a CI emulator job.
 
 Phase 3: LLM planner integration, OCR/vision fallback, notifications, calls/SMS/settings/file tools.
 - [done in core] Action validation before the safety gate; `find_tap_point` (text/desc -> tap point);
@@ -24,17 +24,21 @@ Phase 3: LLM planner integration, OCR/vision fallback, notifications, calls/SMS/
   OpenAI-compatible transport (`agent-cli llm "<goal>"`, key from `SALVER_LLM_API_KEY`).
 - [done in shell] `AgentNotificationListener` (perception), `ActionExecutor` (tap/swipe/type/keys,
   launch, URL, call, SMS, settings, install/uninstall intents, delete file, wait),
-  `ScreenCapture` (MediaProjection one-frame PNG for OCR/vision).
+  `ScreenCapture` (MediaProjection one-frame PNG) + `OcrHelper` (ML Kit on-device OCR),
+  `AgentRunner` (the on-device perceive -> classify -> approve -> execute loop).
 
 Phase 4: Device Owner provisioning (QR/NFC), app install/uninstall, multi-step task engine, scheduled/recurring tasks, learned per-app flows.
 - [done in core] Task engine data model: `TaskQueue` with one-shot + repeating tasks, due ordering, roll-forward.
 - [done in core] Learned flows stored in `Memory.flows` (package -> action sequence).
-- [partial] Install/uninstall executors exist in the shell (system intents); Device Owner
-  provisioning flow (QR/NFC enrollment) is not built yet.
+- [done] Install/uninstall executors exist in the shell (system intents); Device Owner
+  provisioning is documented end-to-end in docs/PROVISIONING.md (adb + QR enrollment)
+  and the control panel shows live device-owner status. Enrollment itself is a
+  device-side action by Android's design.
 
 Phase 5: Hardening for public users: onboarding, permission explanations, per-app controls, privacy (on-device redaction of passwords/OTP screens), beta on real devices.
 - [done in core] Per-app / per-setting deny lists via `GuardedApprover` (blocked targets refused without asking).
 - [done in core] `redact()`: OTP-shaped digit runs and password lines are masked before screen
   text can leave the device (applied in every LLM prompt).
-- [partial] MainActivity is a working control panel (start/stop, accessibility, notification
-  access, device admin, screen-capture grant). A guided onboarding flow and a real-device beta remain.
+- [done] MainActivity is the onboarding/control surface: live status (service, accessibility,
+  device owner, bridge), start/stop, every permission grant, approval dialogs, demo flow.
+- [todo] Real-device beta — the one item no amount of code can finish from here.

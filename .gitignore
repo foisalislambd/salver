@@ -3,3 +3,5 @@
 .gradle/
 local.properties
 *.apk
+# Rust bridge libraries are built by CI (cargo-ndk) into jniLibs; never commit them.
+apps/android/app/src/main/jniLibs/

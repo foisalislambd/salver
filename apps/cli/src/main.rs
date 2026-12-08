@@ -1,6 +1,4 @@
 use agent_core::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -30,50 +28,10 @@ fn scripted_demo() {
     println!("{}", agent.run("open settings and tap"));
 }
 
-/// OpenAI-compatible chat-completions transport via curl (no HTTP stack in
-/// the binary; the API key never leaves the user's environment config).
-/// Env: SALVER_LLM_ENDPOINT (default https://api.openai.com/v1/chat/completions),
-///      SALVER_LLM_MODEL (default gpt-4o-mini), SALVER_LLM_API_KEY (required).
-struct CurlTransport { endpoint: String, model: String, key: String }
-impl LlmTransport for CurlTransport {
-    fn complete(&mut self, prompt: &str) -> Result<String, String> {
-        let body = format!(
-            "{{\"model\":\"{}\",\"messages\":[{{\"role\":\"user\",\"content\":\"{}\"}}],\"temperature\":0}}",
-            agent_android_bridge::escape_json(&self.model),
-            agent_android_bridge::escape_json(prompt),
-        );
-        let mut child = Command::new("curl")
-            .args(["-sS", "-X", "POST", &self.endpoint,
-                   "-H", "Content-Type: application/json",
-                   "-H", &format!("Authorization: Bearer {}", self.key),
-                   "-d", "@-"])
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-            .spawn().map_err(|e| format!("curl spawn failed: {e}"))?;
-        child.stdin.take().unwrap().write_all(body.as_bytes()).map_err(|e| e.to_string())?;
-        let out = child.wait_with_output().map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(format!("llm http failed: {}", String::from_utf8_lossy(&out.stderr)));
-        }
-        let text = String::from_utf8_lossy(&out.stdout).to_string();
-        // Extract choices[0].message.content using the bridge JSON parser.
-        let j = agent_android_bridge::parse_json(&text).map_err(|e| format!("llm reply not json: {e}"))?;
-        let content = j.get("choices").and_then(|c| c.as_arr()).and_then(|a| a.first())
-            .and_then(|c| c.get("message")).and_then(|m| m.get("content"))
-            .and_then(|c| c.as_str()).ok_or("llm reply missing choices[0].message.content")?;
-        Ok(content.to_string())
-    }
-}
-
 fn llm_demo(goal: &str) {
-    let key = match std::env::var("SALVER_LLM_API_KEY") {
-        Ok(k) if !k.is_empty() => k,
-        _ => { eprintln!("set SALVER_LLM_API_KEY to use llm mode"); std::process::exit(2); }
-    };
-    let transport = CurlTransport {
-        endpoint: std::env::var("SALVER_LLM_ENDPOINT")
-            .unwrap_or_else(|_| "https://api.openai.com/v1/chat/completions".into()),
-        model: std::env::var("SALVER_LLM_MODEL").unwrap_or_else(|_| "gpt-4o-mini".into()),
-        key,
+    let transport = match agent_android_bridge::CurlTransport::from_env() {
+        Ok(t) => t,
+        Err(e) => { eprintln!("{e} — set SALVER_LLM_API_KEY to use llm mode"); std::process::exit(2); }
     };
     let mut dev = MockDevice::default();
     dev.screen = ScreenState {

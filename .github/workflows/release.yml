@@ -17,6 +17,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.gate.outputs.release }}
+      version: ${{ steps.gate.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -107,3 +110,28 @@ jobs:
             --target "$GITHUB_SHA" \
             --generate-notes \
             dist/*
+
+  mcp-binaries:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build salver-mcp
+        run: cargo build --release -p salver-mcp
+      - name: Upload to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   src=target/release/salver-mcp;     name="salver-mcp-v$VERSION-linux-x86_64" ;;
+            macOS)   src=target/release/salver-mcp;     name="salver-mcp-v$VERSION-macos" ;;
+            Windows) src=target/release/salver-mcp.exe; name="salver-mcp-v$VERSION-windows-x86_64.exe" ;;
+          esac
+          gh release upload "v$VERSION" "$src#$name" --clobber

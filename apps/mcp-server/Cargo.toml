@@ -1,0 +1,14 @@
+[package]
+name = "salver-mcp"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Salver MCP server: let any MCP-capable AI control an Android phone over ADB, through the Salver safety gate."
+
+[[bin]]
+name = "salver-mcp"
+path = "src/main.rs"
+
+[dependencies]
+agent-core = { path = "../../packages/core" }
+agent-android-bridge = { path = "../../packages/android-bridge" }

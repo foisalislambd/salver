@@ -20,18 +20,185 @@ use agent_core::*;
 use std::io::{BufRead, Write};
 
 fn main() {
+    let argv: Vec<String> = std::env::args().collect();
     let serial = std::env::var("SALVER_ADB_SERIAL").ok().filter(|s| !s.is_empty());
     let mut server = Server { device: AdbDevice { runner: RealAdb { serial } } };
-    let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout();
-    for line in stdin.lock().lines() {
-        let line = match line { Ok(l) => l, Err(_) => break };
-        if line.trim().is_empty() { continue; }
-        if let Some(reply) = server.handle(&line) {
-            writeln!(stdout, "{reply}").ok();
-            stdout.flush().ok();
+    match argv.get(1).map(|s| s.as_str()) {
+        // HTTP mode: REST + OpenAI/Anthropic tool definitions + OpenAPI spec,
+        // for ChatGPT Actions, web agents, and anything that speaks HTTP.
+        Some("--http") => {
+            let port: u16 = argv.get(2).and_then(|p| p.parse().ok())
+                .or_else(|| std::env::var("SALVER_HTTP_PORT").ok().and_then(|p| p.parse().ok()))
+                .unwrap_or(8930);
+            server.serve_http(port);
+        }
+        Some("--help") | Some("-h") => print_usage(),
+        // One-shot CLI mode: `salver-mcp tap 100 200`, `salver-mcp perceive`, ...
+        Some(tool) if !tool.starts_with('-') => {
+            let code = server.cli_tool(tool, &argv[2..]);
+            std::process::exit(code);
+        }
+        // Default: MCP over stdio (Claude Desktop/Code, Cursor, ...).
+        _ => server.serve_stdio(),
+    }
+}
+
+fn print_usage() {
+    println!("salver-mcp — control an Android phone through the Salver safety gate\n\
+\n\
+USAGE:\n\
+  salver-mcp                     MCP server over stdio (for AI desktop apps)\n\
+  salver-mcp --http [port]       HTTP API (default port 8930): REST + OpenAI/Anthropic/OpenAPI\n\
+  salver-mcp <tool> [args]       one-shot CLI: perceive | tap X Y | tap-text TEXT | swipe X1 Y1 X2 Y2 [MS]\n\
+                                 | type TEXT | key NAME | launch PACKAGE | open-url URL | screenshot\n\
+                                 | call NUMBER --yes | sms NUMBER BODY --yes | setting KEY VALUE\n\
+                                 | install PATH --yes | uninstall PACKAGE --yes | delete PATH --yes\n\
+                                 | run-goal \"goal text\"\n\
+  Sensitive tools need --yes (your explicit approval), same as confirm=true elsewhere.");
+}
+
+impl Server {
+    fn serve_stdio(&mut self) {
+        let stdin = std::io::stdin();
+        let mut stdout = std::io::stdout();
+        for line in stdin.lock().lines() {
+            let line = match line { Ok(l) => l, Err(_) => break };
+            if line.trim().is_empty() { continue; }
+            if let Some(reply) = self.handle(&line) {
+                writeln!(stdout, "{reply}").ok();
+                stdout.flush().ok();
+            }
         }
     }
+
+    fn serve_http(&mut self, port: u16) {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port))
+            .unwrap_or_else(|e| { eprintln!("cannot bind 127.0.0.1:{port}: {e}"); std::process::exit(1); });
+        eprintln!("salver-mcp HTTP API on http://127.0.0.1:{port}  (GET /health /tools /tools/openai.json /tools/anthropic.json /openapi.json, POST /call)");
+        for stream in listener.incoming() {
+            let mut stream = match stream { Ok(s) => s, Err(_) => continue };
+            let (status, body) = self.handle_http_connection(&mut stream);
+            let reason = if status == 200 { "OK" } else { "Bad Request" };
+            let resp = format!(
+                "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
+    fn handle_http_connection(&mut self, stream: &mut std::net::TcpStream) -> (u16, String) {
+        use std::io::Read as _;
+        let mut buf = vec![0u8; 65536];
+        let n = stream.read(&mut buf).unwrap_or(0);
+        let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+        let mut parts = raw.splitn(2, "\r\n\r\n");
+        let head = parts.next().unwrap_or("");
+        let body = parts.next().unwrap_or("");
+        let mut lines = head.lines();
+        let request_line = lines.next().unwrap_or("");
+        let mut seg = request_line.split_whitespace();
+        let method = seg.next().unwrap_or("");
+        let path = seg.next().unwrap_or("");
+        self.handle_http(method, path, body)
+    }
+
+    /// Transport-independent HTTP semantics (unit-tested).
+    pub fn handle_http(&mut self, method: &str, path: &str, body: &str) -> (u16, String) {
+        match (method, path) {
+            ("GET", "/health") => (200, "{\"ok\":true,\"server\":\"salver-mcp\"}".to_string()),
+            ("GET", "/tools") => (200, tools_list_json()),
+            ("GET", "/tools/openai.json") => (200, openai_tools_json()),
+            ("GET", "/tools/anthropic.json") => (200, anthropic_tools_json()),
+            ("GET", "/openapi.json") => (200, openapi_json()),
+            ("POST", "/call") => {
+                let req = match parse_json(body) { Ok(j) => j, Err(e) => return (400, format!("{{\"error\":\"bad json: {}\"}}", escape_json(&e))) };
+                let name = req.get("tool").and_then(|v| v.as_str()).unwrap_or("");
+                let args = req.get("arguments").cloned().unwrap_or(Json::Null);
+                match self.call_tool(name, &args) {
+                    Ok(t) => (200, format!("{{\"result\":\"{}\"}}", escape_json(&t))),
+                    Err(e) => (400, format!("{{\"error\":\"{}\"}}", escape_json(&e))),
+                }
+            }
+            _ => (404, "{\"error\":\"not found\"}".to_string()),
+        }
+    }
+
+    /// One-shot CLI dispatch. Returns a process exit code.
+    fn cli_tool(&mut self, tool: &str, rest: &[String]) -> i32 {
+        let yes = rest.iter().any(|a| a == "--yes");
+        let pos: Vec<&String> = rest.iter().filter(|a| *a != "--yes").collect();
+        let confirm = if yes { ",\"confirm\":true" } else { "" };
+        let (name, args_json) = match (tool, pos.len()) {
+            ("perceive", _) => ("salver_perceive", "{}".to_string()),
+            ("tap", 2) => ("salver_tap", format!("{{\"x\":{},\"y\":{}}}", pos[0], pos[1])),
+            ("tap-text", 1) => ("salver_tap_text", format!("{{\"text\":\"{}\"}}", escape_json(pos[0]))),
+            ("swipe", 4) => ("salver_swipe", format!("{{\"x1\":{},\"y1\":{},\"x2\":{},\"y2\":{}}}", pos[0], pos[1], pos[2], pos[3])),
+            ("swipe", 5) => ("salver_swipe", format!("{{\"x1\":{},\"y1\":{},\"x2\":{},\"y2\":{},\"ms\":{}}}", pos[0], pos[1], pos[2], pos[3], pos[4])),
+            ("type", 1) => ("salver_type", format!("{{\"text\":\"{}\"}}", escape_json(pos[0]))),
+            ("key", 1) => ("salver_key", format!("{{\"name\":\"{}\"}}", escape_json(pos[0]))),
+            ("launch", 1) => ("salver_launch_app", format!("{{\"package\":\"{}\"}}", escape_json(pos[0]))),
+            ("open-url", 1) => ("salver_open_url", format!("{{\"url\":\"{}\"}}", escape_json(pos[0]))),
+            ("screenshot", _) => ("salver_screenshot", "{}".to_string()),
+            ("call", 1) => ("salver_call", format!("{{\"number\":\"{}\"{confirm}}}", escape_json(pos[0]))),
+            ("sms", 2) => ("salver_send_sms", format!("{{\"number\":\"{}\",\"body\":\"{}\"{confirm}}}", escape_json(pos[0]), escape_json(pos[1]))),
+            ("setting", 2) => ("salver_set_setting", format!("{{\"key\":\"{}\",\"value\":\"{}\"}}", escape_json(pos[0]), escape_json(pos[1]))),
+            ("install", 1) => ("salver_install_apk", format!("{{\"path\":\"{}\"{confirm}}}", escape_json(pos[0]))),
+            ("uninstall", 1) => ("salver_uninstall_app", format!("{{\"package\":\"{}\"{confirm}}}", escape_json(pos[0]))),
+            ("delete", 1) => ("salver_delete_file", format!("{{\"path\":\"{}\"{confirm}}}", escape_json(pos[0]))),
+            ("run-goal", 1) => ("salver_run_goal", format!("{{\"goal\":\"{}\"}}", escape_json(pos[0]))),
+            _ => { print_usage(); return 2; }
+        };
+        let args = parse_json(&args_json).unwrap_or(Json::Null);
+        match self.call_tool(name, &args) {
+            Ok(t) => { println!("{t}"); 0 }
+            Err(e) => { eprintln!("error: {e}"); 1 }
+        }
+    }
+}
+
+/// Tool definitions in OpenAI function-calling format.
+pub fn openai_tools_json() -> String {
+    let mut out = String::from("[");
+    for (idx, (name, desc, props)) in TOOLS.iter().enumerate() {
+        if idx > 0 { out.push(','); }
+        out.push_str(&format!(
+            "{{\"type\":\"function\",\"function\":{{\"name\":\"{name}\",\"description\":\"{}\",\"parameters\":{{\"type\":\"object\",\"properties\":{props}}}}}}}",
+            escape_json(desc)
+        ));
+    }
+    out.push(']');
+    out
+}
+
+/// Tool definitions in Anthropic tool-use format.
+pub fn anthropic_tools_json() -> String {
+    let mut out = String::from("[");
+    for (idx, (name, desc, props)) in TOOLS.iter().enumerate() {
+        if idx > 0 { out.push(','); }
+        out.push_str(&format!(
+            "{{\"name\":\"{name}\",\"description\":\"{}\",\"input_schema\":{{\"type\":\"object\",\"properties\":{props}}}}}",
+            escape_json(desc)
+        ));
+    }
+    out.push(']');
+    out
+}
+
+/// A minimal OpenAPI 3.1 document so ChatGPT Actions / generic REST clients
+/// can import Salver's single /call endpoint.
+pub fn openapi_json() -> String {
+    let mut names = String::new();
+    for (idx, (name, desc, _)) in TOOLS.iter().enumerate() {
+        if idx > 0 { names.push_str(", "); }
+        names.push_str(&format!("{name} ({desc})"));
+    }
+    format!(
+        "{{\"openapi\":\"3.1.0\",\"info\":{{\"title\":\"Salver phone control\",\"version\":\"1.0.0\",\"description\":\"Control an Android phone through the Salver safety gate. Tools: {}\"}},\"paths\":{{\"/call\":{{\"post\":{{\"operationId\":\"callTool\",\"summary\":\"Call one Salver tool\",\"requestBody\":{{\"required\":true,\"content\":{{\"application/json\":{{\"schema\":{{\"type\":\"object\",\"properties\":{{\"tool\":{{\"type\":\"string\"}},\"arguments\":{{\"type\":\"object\"}}}},\"required\":[\"tool\"]}}}}}}}},\"responses\":{{\"200\":{{\"description\":\"Tool result\"}}}}}}}}}}}}",
+        escape_json(&names)
+    )
 }
 
 struct Server {
@@ -232,6 +399,31 @@ mod tests {
         assert_eq!(base64_encode(b"fo"), "Zm8=");
         assert_eq!(base64_encode(b"foo"), "Zm9v");
         assert_eq!(base64_encode(b"hello"), "aGVsbG8=");
+    }
+
+    #[test]
+    fn http_api_shapes() {
+        let mut srv = Server { device: AdbDevice { runner: RealAdb { serial: None } } };
+        let (code, body) = srv.handle_http("GET", "/health", "");
+        assert_eq!(code, 200);
+        assert!(body.contains("\"ok\":true"));
+        let (code, body) = srv.handle_http("GET", "/tools/openai.json", "");
+        assert_eq!(code, 200);
+        let parsed = parse_json(&body).unwrap();
+        assert_eq!(parsed.as_arr().unwrap().len(), TOOLS.len());
+        let (code, body) = srv.handle_http("GET", "/tools/anthropic.json", "");
+        assert_eq!(code, 200);
+        assert!(parse_json(&body).is_ok());
+        let (code, body) = srv.handle_http("GET", "/openapi.json", "");
+        assert_eq!(code, 200);
+        assert!(body.contains("callTool"));
+        let (code, _) = srv.handle_http("GET", "/nope", "");
+        assert_eq!(code, 404);
+        // Sensitive tool over HTTP without confirm must be refused by the gate.
+        let (code, body) = srv.handle_http("POST", "/call",
+            "{\"tool\":\"salver_call\",\"arguments\":{\"number\":\"123\"}}");
+        assert_eq!(code, 400);
+        assert!(body.contains("APPROVAL REQUIRED"));
     }
 
     #[test]

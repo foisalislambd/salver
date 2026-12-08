@@ -1,0 +1,79 @@
+name: Release
+
+# VERSION.md at the repo root is the single source of truth.
+# - VERSION.md version HIGHER than the latest release tag -> tag + GitHub Release.
+# - Same or lower -> this workflow succeeds without releasing anything.
+on:
+  push:
+    branches: [main]
+    paths:
+      - VERSION.md
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # all tags, for the version comparison
+
+      - name: Decide whether to release
+        id: gate
+        run: |
+          version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' VERSION.md | head -n1)
+          latest=$(git tag -l 'v[0-9]*' | sed 's/^v//' | sort -V | tail -n1)
+          latest=${latest:-0.0.0}
+          echo "VERSION.md: $version / latest tag: $latest"
+          highest=$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n1)
+          if [ "$version" != "$latest" ] && [ "$highest" = "$version" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping release: $version is not higher than $latest"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests
+        if: steps.gate.outputs.release == 'true'
+        run: cargo test --workspace
+
+      - name: Build CLI asset
+        if: steps.gate.outputs.release == 'true'
+        run: |
+          cargo build --release -p agent-cli
+          mkdir -p dist
+          tar -czf "dist/salver-cli-v${{ steps.gate.outputs.version }}-linux-x86_64.tar.gz" \
+            -C target/release agent-cli
+
+      - name: Build Android APK asset
+        if: steps.gate.outputs.release == 'true' && hashFiles('apps/android/gradlew') != ''
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Assemble debug APK
+        if: steps.gate.outputs.release == 'true' && hashFiles('apps/android/gradlew') != ''
+        working-directory: apps/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            "$GITHUB_WORKSPACE/dist/salver-v${{ steps.gate.outputs.version }}-debug.apk"
+
+      - name: Create tag and GitHub Release
+        if: steps.gate.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: |
+          gh release create "v$VERSION" \
+            --title "Salver v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --generate-notes \
+            dist/*

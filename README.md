@@ -15,6 +15,38 @@ Salver is an AI agent that operates your Android phone the way you do — by loo
 
 ---
 
+## Easy guide — running in 5 minutes
+
+No account, no sign-up, nothing to buy. Pick the way that fits you:
+
+### Way 1 — Just the phone (easiest)
+
+1. On your phone, open the [**latest release**](https://github.com/foisalislambd/salver/releases/latest) and download **`salver-v….apk`**.
+2. Open the file → allow *"install from this source"* → **Install**.
+3. Open **Salver** → tap **Start agent** → tap **Open Accessibility settings** → turn on **Salver agent**.
+4. Done. Use **Run demo flow** to see it work; STOP is always one tap away in the notification.
+
+### Way 2 — Your computer AI drives your phone (Claude / Cursor / …)
+
+1. On the computer, install **Android platform-tools** (gives you `adb`) and connect the phone with a cable.
+2. On the phone: Settings → About → tap **Build number** 7 times → back → **Developer options** → turn on **USB debugging** → tap **Allow** when the phone asks.
+3. Add Salver to your AI app (Claude Desktop / Claude Code / Cursor config):
+   ```json
+   { "mcpServers": { "salver": { "command": "npx", "args": ["-y", "salver-mcp"] } } }
+   ```
+4. Restart the AI app and say: *"Open Settings on my phone and check if Wi-Fi is on."*
+   That's it — the AI sees the screen and operates the phone through Salver.
+   Sensitive things (calls, SMS, installs) will always ask you first.
+
+### Way 3 — Anything else (HTTP, ChatGPT, scripts)
+
+```bash
+npx -y salver-mcp --http 8930     # REST + OpenAI/Anthropic/OpenAPI endpoints
+npx -y salver-mcp perceive        # or one-shot commands from a terminal
+```
+
+Every way, with exact steps: **[docs/CONTROL.md](docs/CONTROL.md)**.
+
 ## What it does
 
 Give Salver a goal in plain language — *"open Settings and turn on Wi-Fi"*, *"reply to that message"*, *"book the usual ride"* — and it works through the same loop a person does:

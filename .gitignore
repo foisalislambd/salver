@@ -5,3 +5,6 @@ local.properties
 *.apk
 # Rust bridge libraries are built by CI (cargo-ndk) into jniLibs; never commit them.
 apps/android/app/src/main/jniLibs/
+
+# npm launcher downloads the platform binary here at runtime
+apps/mcp-npm/vendor/

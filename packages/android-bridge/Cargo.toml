@@ -7,3 +7,4 @@ license = "Apache-2.0"
 crate-type = ["cdylib", "rlib"]
 [dependencies]
 agent-core = { path = "../core" }
+jni = "0.21"

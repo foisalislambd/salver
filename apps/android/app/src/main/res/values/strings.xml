@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Salver</string>
+    <string name="accessibility_label">Salver agent</string>
+    <string name="accessibility_description">Salver reads the screen and performs taps, swipes and typing for you, only when you ask it to, and asks first before anything sensitive.</string>
+    <string name="admin_description">Salver device administration: app management, settings and lock, only as the device owner configures.</string>
+    <string name="agent_working">Salver is working — tap STOP to halt it at any time.</string>
+</resources>

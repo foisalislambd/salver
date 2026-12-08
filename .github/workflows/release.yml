@@ -77,7 +77,9 @@ jobs:
 
       - name: Install cargo-ndk
         if: steps.gate.outputs.release == 'true'
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: Build Rust bridge (.so) into jniLibs
         if: steps.gate.outputs.release == 'true'

@@ -15,6 +15,10 @@ reading screens — through Salver's tools and Salver's safety gate.
 No Salver account, no cloud relay, nothing published anywhere: the server
 runs on your machine and talks to your phone over your cable/Wi-Fi.
 
+**Other surfaces** (HTTP API, ChatGPT Actions, OpenAI/Anthropic formats,
+one-shot CLI) live in [docs/CONTROL.md](CONTROL.md) — MCP is one way in,
+not the only one.
+
 ## 1. Prepare the phone
 
 1. Enable **Developer options** (tap Build number 7 times in Settings → About).

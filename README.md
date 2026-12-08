@@ -69,13 +69,21 @@ salver/
 
 Dependency rules: apps may depend on packages; packages never depend on apps; the core never depends on Android. See [docs/MONOREPO.md](docs/MONOREPO.md).
 
-## Use Salver from your computer (MCP)
+## Use Salver from anywhere — every way in
 
-Salver is also the **medium between a desktop AI and your phone**: run the
-`salver-mcp` server, connect it to Claude Desktop / Claude Code / Cursor,
-and the AI can perceive and operate your phone over ADB — through the same
-safety gate (sensitive tools refuse to run without your explicit
-confirmation). Setup, config snippets and the tool list: **[docs/MCP.md](docs/MCP.md)**.
+You already have an AI — ChatGPT, Claude, whatever you like. Salver doesn't
+ask you to switch: **Salver is the medium, your AI is the driver.** Every
+surface below passes through the same safety gate:
+
+- **On the phone itself** — the APK, no computer (see Install).
+- **MCP (stdio)** — Claude Desktop, Claude Code, Cursor: **[docs/MCP.md](docs/MCP.md)**.
+- **HTTP API** — `salver-mcp --http`: REST `/call`, plus ready-made tool
+  definitions for **OpenAI** and **Anthropic**, and an **OpenAPI** spec for
+  **ChatGPT Actions**.
+- **One-shot CLI** — `salver-mcp tap-text "Wi-Fi"`, scripts, other agents.
+- **Whole-goal mode** — `salver_run_goal` plans with an LLM end-to-end.
+
+The full map with setup for each way: **[docs/CONTROL.md](docs/CONTROL.md)**.
 
 ## The action set
 
@@ -110,7 +118,7 @@ The Android app is built **on GitHub** (JDK 17, AGP 8.5.2, Kotlin 2.0.20, compil
 | 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | ✅ Done — task queue, learned flows, install/uninstall executors, provisioning documented in docs/PROVISIONING.md (adb + QR) with live status in the app |
 | 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Mostly done — deny lists, redaction, approval dialogs and the control-panel onboarding surface are in; only the real-device beta remains |
 
-Current state: workspace tests **24/24 green** (16 core + 8 bridge). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android app has a full action executor, notification listener and screen capture, and **builds on GitHub Actions — release v0.1.1 ships an installable APK**. As of v0.3.0 the Rust bridge .so is bundled into the APK by CI, the on-device AgentRunner loop drives the executor through the safety gate, Device Owner provisioning is documented in [docs/PROVISIONING.md](docs/PROVISIONING.md), and the **MCP server** lets any desktop AI drive the phone over ADB ([docs/MCP.md](docs/MCP.md)). The one thing left is a beta run on a real phone.
+Current state: workspace tests **24/24 green** (16 core + 8 bridge). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android app has a full action executor, notification listener and screen capture, and **builds on GitHub Actions — release v0.1.1 ships an installable APK**. As of v0.3.0 the Rust bridge .so is bundled into the APK by CI, the on-device AgentRunner loop drives the executor through the safety gate, Device Owner provisioning is documented in [docs/PROVISIONING.md](docs/PROVISIONING.md), and the **MCP server + HTTP/CLI surfaces** let any AI the user already has drive the phone over ADB ([docs/CONTROL.md](docs/CONTROL.md)). The one thing left is a beta run on a real phone.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
 

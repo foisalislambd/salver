@@ -27,18 +27,21 @@ code whose payload is:
 
 ```json
 {
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME":
-    "dev.salver.app/.AgentDeviceAdmin",
-  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION":
-    "https://github.com/foisalislambd/salver/releases/latest" (download the salver-v<version>.apk asset of the latest release),
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": "dev.salver.app/.AgentDeviceAdmin",
+  "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": "https://github.com/foisalislambd/salver/releases/download/v0.5.1/salver-v0.5.1.apk",
   "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": true,
   "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": false
 }
 ```
 
-(The download URL must point at the exact release APK you intend to install,
-and on some Android versions a package checksum is also required:
-`android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`.)
+The download URL must be the exact release APK, not the releases HTML page.
+On some Android versions a package checksum is also required:
+`android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_CHECKSUM`
+(URL-safe base64 of the APK's SHA-256).
+
+Device-admin policies requested by the app are lock-only. Salver does not
+request password reset or lock-screen watching, and it does not call
+`DevicePolicyManager` itself after enrollment.
 
 ## Check status
 

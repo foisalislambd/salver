@@ -30,16 +30,23 @@ Desktop / Claude Code / Cursor is in [docs/MCP.md](MCP.md).
 
 ```bash
 salver-mcp --http 8930
-curl localhost:8930/health
-curl -X POST localhost:8930/call \
+# the process prints: Authorization: Bearer <token>
+curl -H "Authorization: Bearer $SALVER_HTTP_TOKEN" localhost:8930/health
+curl -H "Authorization: Bearer $SALVER_HTTP_TOKEN" \
+  -X POST localhost:8930/call \
   -d '{"tool":"salver_tap_text","arguments":{"text":"Wi-Fi"}}'
 ```
 
+Set `SALVER_HTTP_TOKEN` (16+ characters, `[A-Za-z0-9_-]`) to choose the token.
+Otherwise a random one is generated and printed to stderr.
+
 Endpoints: `GET /health`, `GET /tools`, `GET /tools/openai.json`,
 `GET /tools/anthropic.json`, `GET /openapi.json`, `POST /call`
-(`{"tool": "...", "arguments": {...}}`). Binds to 127.0.0.1 only — expose it
-further (tunnel/LAN) only if you understand that anyone who can reach it
-can drive the phone within the gate's rules.
+(`{"tool": "...", "arguments": {...}}`). Every request needs the bearer
+token. The server binds to 127.0.0.1 only, rejects a `Host` that is not
+loopback, and rejects any `Origin` header (so a web page cannot drive it).
+Do not put it on a tunnel unless you understand that anyone who can present
+the token can drive the phone within the gate's rules.
 
 ## 4. ChatGPT Actions
 
@@ -47,8 +54,9 @@ In a Custom GPT: Actions → Create new action → Import from URL. ChatGPT
 needs a publicly reachable URL, so run HTTP mode behind a tunnel you
 control (e.g. your own reverse proxy) and import
 `https://<your-host>/openapi.json`. The phone stays on your desk; only the
-API endpoint is exposed, and Approve-level tools still refuse without
-`confirm: true`, which the GPT must obtain from you in chat.
+API endpoint is exposed. Approve-level tools still refuse until a person at
+the computer running `salver-mcp` types `yes` at its prompt. `confirm: true`
+only means the caller is asking for that prompt.
 
 ## 5. SDK tool formats
 
@@ -73,6 +81,9 @@ salver-mcp call 0123456789 --yes     # --yes = your explicit approval
 ```
 
 Exit code 0 on success, 1 on error, 2 on bad usage (`--help` lists all).
+`--yes` is the approval for that one command. `sms` opens the phone's
+composer; it does not press Send. `perceive` text is redacted (OTP-shaped
+digits and password lines). A screenshot is not redacted.
 
 ## 7. Whole-goal mode
 

@@ -3,6 +3,23 @@
     <string name="app_name">Salver</string>
     <string name="accessibility_label">Salver agent</string>
     <string name="accessibility_description">Salver reads the screen and performs taps, swipes and typing for you, only when you ask it to, and asks first before anything sensitive.</string>
-    <string name="admin_description">Salver device administration: app management, settings and lock, only as the device owner configures.</string>
+    <string name="admin_description">Salver device administration lets you lock the phone while Salver is the device owner. Salver does not reset passwords or watch the lock screen.</string>
     <string name="agent_working">Salver is working — tap STOP to halt it at any time.</string>
+    <string name="stop">STOP</string>
+    <string name="btn_start">Start agent</string>
+    <string name="btn_stop">STOP agent</string>
+    <string name="btn_demo">Run demo flow (open Settings, tap Wi-Fi row)</string>
+    <string name="btn_accessibility">Open Accessibility settings</string>
+    <string name="btn_notifications">Open notification access settings</string>
+    <string name="btn_admin">Enable device admin</string>
+    <string name="btn_capture">Grant screen capture (per session)</string>
+    <string name="status_service_running">Agent service: running</string>
+    <string name="status_service_stopped">Agent service: stopped</string>
+    <string name="status_a11y_on">Accessibility: connected</string>
+    <string name="status_a11y_off">Accessibility: not enabled</string>
+    <string name="status_owner_yes">Device owner: yes</string>
+    <string name="status_owner_no">Device owner: no</string>
+    <string name="status_bridge_loaded">Rust bridge: loaded (protocol v%1$d)</string>
+    <string name="status_bridge_missing">Rust bridge: not loaded (fallback mode)</string>
+    <string name="status_event">Salver\n%1$s</string>
 </resources>

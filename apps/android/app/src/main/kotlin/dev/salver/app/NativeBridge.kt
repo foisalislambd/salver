@@ -11,12 +11,15 @@ object NativeBridge {
 
     fun ensureLoaded(): Boolean {
         if (loaded) return true
-        return try {
-            System.loadLibrary("agent_android_bridge")
-            loaded = true
-            true
-        } catch (e: UnsatisfiedLinkError) {
-            false
+        synchronized(this) {
+            if (loaded) return true
+            return try {
+                System.loadLibrary("agent_android_bridge")
+                loaded = true
+                true
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            }
         }
     }
 

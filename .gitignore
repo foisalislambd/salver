@@ -1,6 +1,9 @@
 /target
 **/target
 .gradle/
+**/build/
+.idea/
+*.iml
 local.properties
 *.apk
 # Rust bridge libraries are built by CI (cargo-ndk) into jniLibs; never commit them.

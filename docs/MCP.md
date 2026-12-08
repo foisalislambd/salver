@@ -32,8 +32,12 @@ own) — the APK is what makes the phone run standalone, without a computer.
 
 ## 2. Get `salver-mcp`
 
-- **From a Release:** download `salver-mcp-v<version>-<your-os>` from the
-  [latest release](https://github.com/foisalislambd/salver/releases/latest).
+- **From a Release:** download the asset for your OS and CPU from the
+  [latest release](https://github.com/foisalislambd/salver/releases/latest):
+  `salver-mcp-v<version>-linux-x86_64`, `linux-aarch64`, `macos-aarch64`,
+  `macos-x86_64`, or `windows-x86_64.exe`. `salver-mcp-v<version>-sha256.txt`
+  lists their sha256 sums. `npx salver-mcp` checks that file before it runs
+  a downloaded binary.
 - **From source:** `cargo build --release -p salver-mcp`
   (binary at `target/release/salver-mcp`).
 
@@ -81,9 +85,15 @@ Every tool call becomes an agent-core `Action`, is validated, and is
 classified by the same sensitivity table as the on-device agent:
 
 - **Approve-level** actions (call, SMS, install, uninstall, delete) **refuse
-  to run** unless the call passes `"confirm": true`. An honest AI will ask
-  you in chat first and only then re-call with `confirm`. The server cannot
-  be talked around this: without the flag, nothing executes.
+  to run** unless the call passes `"confirm": true` **and** a person at this
+  computer approves the prompt Salver prints on the terminal (120 seconds,
+  anything other than `yes` denies, no terminal denies). The model cannot
+  approve itself. Without the flag, Salver does not even prompt.
+- `salver_send_sms` opens the SMS composer over ADB. It does not press Send.
+- `salver_perceive` redacts OTP-shaped digits and credential lines before
+  the text is returned. Screenshots are not redacted; the tool result says so.
 - `salver_run_goal` runs the full agent loop with `DenySensitive`, so a
   planned sensitive step stops the run with `NeedUser` — it never executes.
+  `SALVER_BLOCK_PACKAGES` and `SALVER_BLOCK_SETTINGS` (comma-separated) are
+  applied there and on every other tool.
 - OTP, fingerprint, CAPTCHA and payment screens stay yours, in every mode.

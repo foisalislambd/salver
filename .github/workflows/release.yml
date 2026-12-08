@@ -21,7 +21,7 @@ jobs:
       released: ${{ steps.gate.outputs.release }}
       version: ${{ steps.gate.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # all tags, for the version comparison
 
@@ -60,16 +60,16 @@ jobs:
 
       - name: Set up JDK 17
         if: steps.gate.outputs.release == 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle
         if: steps.gate.outputs.release == 'true'
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+        # v5 is the newest major whose cache stays under the MIT license.
+        # v6 moves caching into a proprietary component.
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Set up Android NDK
         if: steps.gate.outputs.release == 'true'
@@ -100,7 +100,7 @@ jobs:
         if: steps.gate.outputs.release == 'true'
         working-directory: apps/android
         run: |
-          gradle assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk \
             "$GITHUB_WORKSPACE/dist/salver-v${{ steps.gate.outputs.version }}.apk"
 
@@ -125,37 +125,76 @@ jobs:
     if: needs.release.outputs.released == 'true'
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: linux-x86_64
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            asset: linux-aarch64
+            linker: aarch64-linux-gnu-gcc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            asset: macos-aarch64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            asset: macos-x86_64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: windows-x86_64.exe
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install aarch64 Linux linker
+        if: matrix.linker == 'aarch64-linux-gnu-gcc'
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
       - name: Build salver-mcp
-        run: cargo build --release -p salver-mcp
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker }}
+        run: cargo build --release -p salver-mcp --target ${{ matrix.target }}
       - name: Upload to the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.release.outputs.version }}
         run: |
-          case "$RUNNER_OS" in
-            Linux)   src=target/release/salver-mcp;     name="salver-mcp-v$VERSION-linux-x86_64" ;;
-            macOS)   src=target/release/salver-mcp;     name="salver-mcp-v$VERSION-macos" ;;
-            Windows) src=target/release/salver-mcp.exe; name="salver-mcp-v$VERSION-windows-x86_64.exe" ;;
-          esac
+          src="target/${{ matrix.target }}/release/salver-mcp"
+          if [ "${{ matrix.asset }}" = "windows-x86_64.exe" ]; then src="${src}.exe"; fi
+          name="salver-mcp-v$VERSION-${{ matrix.asset }}"
           cp "$src" "$name"
           gh release upload "v$VERSION" "$name" --clobber
 
+  # The npm launcher refuses to run a binary that is not listed here.
+  # Publish only after the manifest exists, so a fresh `npx` cannot race a
+  # release that has the package but not the checksums.
+  checksums:
+    needs: [release, mcp-binaries]
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish sha256 manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          mkdir -p assets
+          gh release download "v$VERSION" -D assets --pattern 'salver-mcp-v*-linux-*' --pattern 'salver-mcp-v*-macos-*' --pattern 'salver-mcp-v*-windows-*'
+          (cd assets && sha256sum salver-mcp-*) > "salver-mcp-v$VERSION-sha256.txt"
+          gh release upload "v$VERSION" "salver-mcp-v$VERSION-sha256.txt" --clobber
+
   publish-npm:
-    needs: release
+    needs: [release, checksums]
     if: needs.release.outputs.released == 'true' && vars.NPM_PUBLISH == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write # npm trusted publishing (OIDC) — no token stored anywhere
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'

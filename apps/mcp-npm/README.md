@@ -32,4 +32,10 @@ npx -y salver-mcp perceive      # one-shot CLI mode
 - Full guide: https://github.com/foisalislambd/salver/blob/main/docs/CONTROL.md
 
 Sensitive actions (call, SMS, install, uninstall, delete) refuse to run
-without your explicit approval (`confirm: true` / `--yes`) — in every mode.
+until a person approves them. On the CLI that is `--yes`. Over MCP and HTTP,
+`confirm: true` only asks; someone at the computer running the server has
+to type `yes`. HTTP mode binds to 127.0.0.1 and requires the bearer token
+printed at startup (`SALVER_HTTP_TOKEN` to choose it).
+
+The first run downloads the binary for your OS and CPU and checks it
+against `salver-mcp-v<version>-sha256.txt` on the GitHub release.

@@ -12,3 +12,4 @@ path = "src/main.rs"
 [dependencies]
 agent-core = { path = "../../packages/core" }
 agent-android-bridge = { path = "../../packages/android-bridge" }
+getrandom = "0.2"

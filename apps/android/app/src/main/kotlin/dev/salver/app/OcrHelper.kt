@@ -19,7 +19,13 @@ object OcrHelper {
     /** Async: ML Kit delivers on its own threads; result via [onResult]. */
     fun recognize(bitmap: Bitmap, onResult: (String) -> Unit, onError: (String) -> Unit) {
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { onResult(it.text) }
-            .addOnFailureListener { onError(it.message ?: "ocr failed") }
+            .addOnSuccessListener {
+                bitmap.recycle()
+                onResult(it.text)
+            }
+            .addOnFailureListener {
+                bitmap.recycle()
+                onError(it.message ?: "ocr failed")
+            }
     }
 }

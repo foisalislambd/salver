@@ -50,21 +50,26 @@ jobs:
           tar -czf "dist/salver-cli-v${{ steps.gate.outputs.version }}-linux-x86_64.tar.gz" \
             -C target/release agent-cli
 
-      - name: Build Android APK asset
-        if: steps.gate.outputs.release == 'true' && hashFiles('apps/android/gradlew') != ''
+      - name: Set up JDK 17
+        if: steps.gate.outputs.release == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Assemble debug APK
-        if: steps.gate.outputs.release == 'true' && hashFiles('apps/android/gradlew') != ''
+      - name: Set up Gradle
+        if: steps.gate.outputs.release == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Android APK asset
+        if: steps.gate.outputs.release == 'true'
         working-directory: apps/android
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk \
-            "$GITHUB_WORKSPACE/dist/salver-v${{ steps.gate.outputs.version }}-debug.apk"
+            "$GITHUB_WORKSPACE/dist/salver-v${{ steps.gate.outputs.version }}.apk"
 
       - name: Create tag and GitHub Release
         if: steps.gate.outputs.release == 'true'

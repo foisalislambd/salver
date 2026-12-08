@@ -90,6 +90,12 @@ Current state: workspace tests **24/24 green** (16 core + 8 bridge). The core ha
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
 
+## Install (for users)
+
+1. Open the [latest Release](https://github.com/foisalislambd/salver/releases/latest) and download **`salver-v<version>.apk`**.
+2. Open the downloaded file and allow "install from this source" when Android asks — the APK is built by GitHub Actions from this repo's source.
+3. Open Salver, start the agent, then grant Accessibility (and optionally notification access / device admin) from the buttons in the app — Salver never enables anything itself.
+
 ## Releasing
 
 Releases are driven by **[VERSION.md](VERSION.md)** at the repo root — it is the single source of truth:

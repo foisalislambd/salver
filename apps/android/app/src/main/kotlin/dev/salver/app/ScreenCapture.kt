@@ -35,8 +35,8 @@ class ScreenCapture(private val ctx: Context) {
             .getMediaProjection(resultCode, data)
     }
 
-    /** Capture one frame as PNG bytes, or null if capture is not granted/ready. */
-    fun capturePng(width: Int, height: Int, densityDpi: Int): ByteArray? {
+    /** Capture one frame as a Bitmap, or null if capture is not granted/ready. */
+    fun captureBitmap(width: Int, height: Int, densityDpi: Int): Bitmap? {
         val proj = projection ?: return null
         releaseSurface()
         val r = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
@@ -57,13 +57,28 @@ class ScreenCapture(private val ctx: Context) {
             val rowPadding = rowStride - pixelStride * width
             val bmp = Bitmap.createBitmap(width + rowPadding / pixelStride, height, Bitmap.Config.ARGB_8888)
             bmp.copyPixelsFromBuffer(buffer)
-            val cropped = Bitmap.createBitmap(bmp, 0, 0, width, height)
-            val out = ByteArrayOutputStream()
-            cropped.compress(Bitmap.CompressFormat.PNG, 100, out)
-            out.toByteArray()
+            Bitmap.createBitmap(bmp, 0, 0, width, height)
         } finally {
             image.close()
         }
+    }
+
+    /** Capture one frame as PNG bytes (the bridge's screenshot channel). */
+    fun capturePng(width: Int, height: Int, densityDpi: Int): ByteArray? {
+        val bmp = captureBitmap(width, height, densityDpi) ?: return null
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+
+    /** Capture + on-device OCR in one call (the core's OCR channel). */
+    fun captureText(
+        width: Int, height: Int, densityDpi: Int,
+        onResult: (String) -> Unit, onError: (String) -> Unit,
+    ) {
+        val bmp = captureBitmap(width, height, densityDpi)
+        if (bmp == null) { onError("screen capture not granted or not ready"); return }
+        OcrHelper.recognize(bmp, onResult, onError)
     }
 
     private fun releaseSurface() {

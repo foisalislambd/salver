@@ -63,6 +63,29 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Set up Android NDK
+        if: steps.gate.outputs.release == 'true'
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+
+      - name: Set up Rust for Android targets
+        if: steps.gate.outputs.release == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        if: steps.gate.outputs.release == 'true'
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Build Rust bridge (.so) into jniLibs
+        if: steps.gate.outputs.release == 'true'
+        working-directory: packages/android-bridge
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o "$GITHUB_WORKSPACE/apps/android/app/src/main/jniLibs" build --release
+
       - name: Build Android APK asset
         if: steps.gate.outputs.release == 'true'
         working-directory: apps/android

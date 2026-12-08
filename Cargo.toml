@@ -1,0 +1,3 @@
+[workspace]
+members = ["packages/core", "packages/android-bridge", "apps/cli"]
+resolver = "2"

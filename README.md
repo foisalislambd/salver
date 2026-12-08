@@ -74,21 +74,30 @@ cargo run -p agent-cli
 # → Done("demo flow complete")
 ```
 
-The Android app additionally needs the Android SDK/NDK and a Gradle project around the shell in `apps/android/` (scaffolding is part of Phase 2). The Kotlin shell is a skeleton today and is verified on a real device, not in CI — see the roadmap for exactly what is done and what is not.
+The Android app additionally needs JDK 17 + the Android SDK. A Gradle project now wraps the shell in `apps/android/` (AGP 8.5.2, Kotlin 2.0.20, compileSdk 34); see [apps/android/README.md](apps/android/README.md). The JNI wiring of the Rust bridge is the remaining Phase 2 step — see the roadmap for exactly what is done and what is not.
 
 ## Status & roadmap
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Rust core loop, safety gate, mock/scripted runs, Android shell skeleton | ✅ Done |
-| 2 | On-device JNI bridge, real UI-tree perception, gesture execution, STOP UI, audit log | Next |
-| 3 | LLM planner, OCR/vision fallback, notifications, calls/SMS/settings/file tools | Planned |
-| 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | Planned |
-| 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Planned |
+| 2 | On-device JNI bridge, real UI-tree perception, gesture execution, STOP UI, audit log | In progress — protocol v1, UI-tree JSON, gestures/keys, STOP UI, Gradle scaffold and JNI entry points done; verified APK build in progress |
+| 3 | LLM planner, OCR/vision fallback, notifications, calls/SMS/settings/file tools | Mostly done — planner + redaction + executors + notification listener + screen capture in; on-device OCR wiring remains |
+| 4 | Device Owner provisioning, app install/uninstall, multi-step task engine, scheduled tasks, learned per-app flows | Partial — task queue, learned flows and install/uninstall executors in; Device Owner provisioning remains |
+| 5 | Public-user hardening: onboarding, permission explanations, per-app controls, on-device redaction of password/OTP screens, beta on real devices | Partial — deny lists, redaction and control panel in; guided onboarding + beta remain |
 
-Current state: workspace tests **11/11 green** (core + bridge), CLI demo runs end-to-end on a mock device. No LLM is wired in yet — planning is scripted — and nothing Android-side has been compiled yet; this README does not pretend otherwise.
+Current state: workspace tests **24/24 green** (16 core + 8 bridge). The core has action validation, per-app deny lists, a scheduled/repeating task queue, learned per-app flows, an LLM planner (bring your own key — see `agent-cli llm`) and privacy redaction of OTP/password text before anything leaves the device. The Android shell has a Gradle project, JNI bridge entry points, a full action executor, notification listener and screen capture. The APK build is being verified on this machine; a real-device run is still ahead.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ROADMAP.md](docs/ROADMAP.md)
+
+## Releasing
+
+Releases are driven by **[VERSION.md](VERSION.md)** at the repo root — it is the single source of truth:
+
+- Bump the version in `VERSION.md` to a number **higher** than the latest release and merge to `main` → the release workflow tags `v<version>`, creates a GitHub Release with generated notes, and attaches the built CLI tarball (and the debug APK when the Gradle wrapper is present).
+- Same or lower number → the workflow runs, decides there is nothing to do, and releases nothing.
+
+`tools/check-release.sh` runs the same comparison locally.
 
 ## Distribution model
 
